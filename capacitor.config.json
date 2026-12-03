@@ -1,0 +1,8 @@
+{
+  "appId": "app.workledger.tracker",
+  "appName": "WorkLedger",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

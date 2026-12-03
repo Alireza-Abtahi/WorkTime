@@ -32,7 +32,17 @@ jobs:
       - name: Wrap with Capacitor Android
         run: |
           npm install --no-save @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2
-          npx cap init "WorkLedger" "app.workledger.tracker" --web-dir dist
+          rm -f capacitor.config.ts
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "app.workledger.tracker",
+            "appName": "WorkLedger",
+            "webDir": "dist",
+            "server": {
+              "androidScheme": "https"
+            }
+          }
+          EOF
           npx cap add android
           npx cap sync android
 
