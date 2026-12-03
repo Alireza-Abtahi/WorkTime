@@ -1,0 +1,6 @@
+{
+  "name": "WorkLedger",
+  "description": "Offline-first mobile work time tracker for flexible schedules with daily and monthly statistics, calendar, and CSV/JSON backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

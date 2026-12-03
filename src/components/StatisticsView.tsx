@@ -1,0 +1,347 @@
+import React, { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { WorkSession } from '../types/work';
+import {
+  formatDateReadable,
+  formatDecimalHours,
+  formatDurationHM,
+  formatMonthTitle,
+  formatTime24,
+  getDayRangeMs,
+  getDaySummary,
+  getMonthSummary,
+  getSessionDurationMs,
+  getSessionOverlapMs,
+  pad2,
+  toLocalDateKey,
+} from '../lib/timeTracker';
+
+interface StatisticsViewProps {
+  sessions: WorkSession[];
+  now: Date;
+}
+
+export const StatisticsView: React.FC<StatisticsViewProps> = ({ sessions, now }) => {
+  const [selectedDateKey, setSelectedDateKey] = useState(toLocalDateKey(now));
+  const [statsYear, setStatsYear] = useState(now.getFullYear());
+  const [statsMonth, setStatsMonth] = useState(now.getMonth());
+
+  const daySummary = useMemo(
+    () => getDaySummary(sessions, selectedDateKey),
+    [sessions, selectedDateKey]
+  );
+
+  const monthSummary = useMemo(
+    () => getMonthSummary(sessions, statsYear, statsMonth),
+    [sessions, statsYear, statsMonth]
+  );
+
+  const dayTimelineBlocks = useMemo(() => {
+    const { startMs, endMs } = getDayRangeMs(selectedDateKey);
+    const dayLengthMs = endMs - startMs;
+    if (dayLengthMs <= 0) return [];
+
+    return daySummary.sessions
+      .filter((s) => s.endTime !== null)
+      .map((s) => {
+        const sStart = new Date(s.startTime).getTime();
+        const sEnd = new Date(s.endTime!).getTime();
+        const clampedStart = Math.max(sStart, startMs);
+        const clampedEnd = Math.min(sEnd, endMs);
+        const leftPct = ((clampedStart - startMs) / dayLengthMs) * 100;
+        const widthPct = Math.max(0.8, ((clampedEnd - clampedStart) / dayLengthMs) * 100);
+        return {
+          id: s.id,
+          leftPct,
+          widthPct,
+        };
+      });
+  }, [daySummary.sessions, selectedDateKey]);
+
+  const monthDaysArray = useMemo(() => {
+    const daysInMonth = new Date(statsYear, statsMonth + 1, 0).getDate();
+    const list: Array<{ day: number; dateKey: string; totalMs: number }> = [];
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateKey = `${statsYear}-${pad2(statsMonth + 1)}-${pad2(day)}`;
+      const entry = monthSummary.dayMap[dateKey];
+      list.push({ day, dateKey, totalMs: entry?.totalMs ?? 0 });
+    }
+    return list;
+  }, [statsYear, statsMonth, monthSummary]);
+
+  const maxMonthDayMs = useMemo(() => {
+    const peak = Math.max(...monthDaysArray.map((d) => d.totalMs), 0);
+    return Math.max(peak, 8 * 3600000);
+  }, [monthDaysArray]);
+
+  const shiftDay = (delta: number) => {
+    const [y, m, d] = selectedDateKey.split('-').map(Number);
+    const next = new Date(y, m - 1, d + delta);
+    setSelectedDateKey(toLocalDateKey(next));
+  };
+
+  const prevMonth = () => {
+    if (statsMonth === 0) {
+      setStatsYear((y) => y - 1);
+      setStatsMonth(11);
+    } else {
+      setStatsMonth((m) => m - 1);
+    }
+  };
+
+  const nextMonth = () => {
+    if (statsMonth === 11) {
+      setStatsYear((y) => y + 1);
+      setStatsMonth(0);
+    } else {
+      setStatsMonth((m) => m + 1);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Daily Statistics */}
+      <section
+        aria-label="Daily Statistics"
+        className="rounded-2xl bg-[#131822] border border-white/[0.08] p-5 sm:p-6"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 className="text-lg font-bold text-white">Daily Statistics</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {formatDateReadable(selectedDateKey)}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => shiftDay(-1)}
+              aria-label="Previous day"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <input
+              type="date"
+              aria-label="Select date for daily statistics"
+              value={selectedDateKey}
+              onChange={(e) => e.target.value && setSelectedDateKey(e.target.value)}
+              className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-xs sm:text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => shiftDay(1)}
+              aria-label="Next day"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Daily KPIs */}
+        <div className="grid grid-cols-2 gap-3 mb-5">
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <p className="text-xs text-slate-400">Total Working Time</p>
+            <p className="mt-1.5 font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums">
+              {formatDurationHM(daySummary.totalMs)}
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
+              {formatDecimalHours(daySummary.totalMs)} hours
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <p className="text-xs text-slate-400">Number of Sessions</p>
+            <p className="mt-1.5 font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums">
+              {daySummary.sessionCount}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {daySummary.hasActive ? 'Includes active shift' : 'Recorded shifts'}
+            </p>
+          </div>
+        </div>
+
+        {/* 24-hour Day Timeline */}
+        <div className="mb-5">
+          <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 mb-1.5 tabular-nums">
+            <span>00:00</span>
+            <span>06:00</span>
+            <span>12:00</span>
+            <span>18:00</span>
+            <span>24:00</span>
+          </div>
+          <div className="relative h-5 w-full rounded-lg bg-[#0B0E14] border border-white/[0.06] overflow-hidden">
+            <div className="absolute inset-y-0 left-1/2 w-px bg-white/[0.06]" aria-hidden="true" />
+            {dayTimelineBlocks.map((b) => (
+              <div
+                key={b.id}
+                style={{ left: `${b.leftPct}%`, width: `${b.widthPct}%` }}
+                className="absolute inset-y-1 rounded-sm bg-emerald-500/80"
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Daily Session Breakdown Table */}
+        {daySummary.sessions.length === 0 ? (
+          <p className="text-sm text-slate-400 py-4 text-center border-t border-white/[0.06]">
+            No sessions recorded for this day.
+          </p>
+        ) : (
+          <div className="border-t border-white/[0.06] divide-y divide-white/[0.06]">
+            {daySummary.sessions.map((s, idx) => {
+              const { startMs, endMs } = getDayRangeMs(selectedDateKey);
+              const dayOverlapMs = getSessionOverlapMs(s, startMs, endMs);
+              const fullDurationMs = getSessionDurationMs(s);
+              return (
+                <div
+                  key={s.id}
+                  className="py-3 flex items-center justify-between gap-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-mono text-slate-500 tabular-nums">
+                        #{idx + 1}
+                      </span>
+                      <span className="font-mono font-semibold text-white tabular-nums">
+                        {formatTime24(s.startTime)} –{' '}
+                        {s.endTime ? formatTime24(s.endTime) : 'No exit yet'}
+                      </span>
+                    </div>
+                    {s.note && (
+                      <p className="text-xs text-slate-400 truncate mt-0.5">{s.note}</p>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-mono font-semibold text-emerald-400 tabular-nums">
+                      {s.endTime ? formatDurationHM(dayOverlapMs) : 'Open'}
+                    </p>
+                    {s.endTime && dayOverlapMs !== fullDurationMs && (
+                      <p className="font-mono text-[11px] text-slate-500 tabular-nums">
+                        Full: {formatDurationHM(fullDurationMs)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Monthly Statistics */}
+      <section
+        aria-label="Monthly Statistics"
+        className="rounded-2xl bg-[#131822] border border-white/[0.08] p-5 sm:p-6"
+      >
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 className="text-lg font-bold text-white">Monthly Statistics</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {formatMonthTitle(statsYear, statsMonth)}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={prevMonth}
+              aria-label="Previous month"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={nextMonth}
+              aria-label="Next month"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <p className="text-xs text-slate-400">Total Working Hours</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-white tabular-nums">
+              {formatDurationHM(monthSummary.totalMs)}
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
+              {formatDecimalHours(monthSummary.totalMs)} hrs
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <p className="text-xs text-slate-400">Days Worked</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-white tabular-nums">
+              {monthSummary.daysWorked}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-400">Active calendar days</p>
+          </div>
+
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <p className="text-xs text-slate-400">Total Sessions</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-white tabular-nums">
+              {monthSummary.totalSessions}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-400">Recorded shifts</p>
+          </div>
+
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <p className="text-xs text-slate-400">Avg / Working Day</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-400 tabular-nums">
+              {formatDurationHM(monthSummary.averageMsPerWorkingDay)}
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
+              {formatDecimalHours(monthSummary.averageMsPerWorkingDay)} hrs/day
+            </p>
+          </div>
+        </div>
+
+        {/* Month Daily Bars */}
+        <div>
+          <p className="text-xs text-slate-400 mb-3">
+            Daily distribution across {formatMonthTitle(statsYear, statsMonth)} (tap a bar to inspect day)
+          </p>
+          <div className="h-28 flex items-end gap-1 rounded-xl bg-[#0B0E14] border border-white/[0.06] p-3">
+            {monthDaysArray.map((item) => {
+              const heightPct =
+                item.totalMs > 0
+                  ? Math.max(8, Math.round((item.totalMs / maxMonthDayMs) * 100))
+                  : 0;
+              const isSelected = item.dateKey === selectedDateKey;
+              return (
+                <button
+                  key={item.dateKey}
+                  type="button"
+                  onClick={() => setSelectedDateKey(item.dateKey)}
+                  title={`${item.dateKey}: ${formatDurationHM(item.totalMs)}`}
+                  aria-label={`${item.dateKey}: ${formatDurationHM(item.totalMs)}`}
+                  className="flex-1 h-full flex flex-col justify-end items-center group"
+                >
+                  <div
+                    style={{ height: `${heightPct}%` }}
+                    className={`w-full rounded-t-sm transition-colors ${
+                      item.totalMs === 0
+                        ? 'bg-white/[0.04] h-[3px]'
+                        : isSelected
+                        ? 'bg-emerald-400'
+                        : 'bg-emerald-500/65 group-hover:bg-emerald-400'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex justify-between text-[11px] font-mono text-slate-500 mt-1.5 tabular-nums">
+            <span>1</span>
+            <span>15</span>
+            <span>{monthDaysArray.length}</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};

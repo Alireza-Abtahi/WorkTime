@@ -1,0 +1,237 @@
+import React, { useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  Smartphone,
+  Upload,
+  X,
+} from 'lucide-react';
+import type { WorkSession } from '../types/work';
+import {
+  createBackupPayload,
+  exportSessionsToCSV,
+  restoreFromBackup,
+  toLocalDateKey,
+} from '../lib/timeTracker';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface BackupExportModalProps {
+  isOpen: boolean;
+  sessions: WorkSession[];
+  onClose: () => void;
+  onRestoreSessions: (mergedSessions: WorkSession[]) => void;
+}
+
+export const BackupExportModal: React.FC<BackupExportModalProps> = ({
+  isOpen,
+  sessions,
+  onClose,
+  onRestoreSessions,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  if (!isOpen) return null;
+
+  const dateStamp = toLocalDateKey(new Date());
+
+  const triggerDownload = (content: string, filename: string, mimeType: string) => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportCSV = () => {
+    const csv = exportSessionsToCSV(sessions);
+    triggerDownload(csv, `workledger-history-${dateStamp}.csv`, 'text/csv;charset=utf-8;');
+    setFeedback({
+      type: 'success',
+      message: `Exported ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} to CSV (Excel-ready).`,
+    });
+  };
+
+  const handleBackupJSON = () => {
+    const payload = createBackupPayload(sessions);
+    triggerDownload(
+      JSON.stringify(payload, null, 2),
+      `workledger-backup-${dateStamp}.json`,
+      'application/json'
+    );
+    setFeedback({
+      type: 'success',
+      message: `Downloaded JSON backup with ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}.`,
+    });
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const result = restoreFromBackup(sessions, parsed);
+      onRestoreSessions(result.mergedSessions);
+
+      const parts = [`Added ${result.addedCount} new`];
+      if (result.skippedDuplicates > 0) {
+        parts.push(`skipped ${result.skippedDuplicates} duplicates`);
+      }
+      if (result.invalidCount > 0) {
+        parts.push(`ignored ${result.invalidCount} invalid`);
+      }
+
+      setFeedback({
+        type: 'success',
+        message: `Restore complete: ${parts.join(', ')}.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Could not read backup file. Please select a valid WorkLedger JSON backup.',
+      });
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="backup-modal-title"
+    >
+      <div className="w-full md:max-w-lg rounded-t-3xl md:rounded-2xl bg-[#131822] border-t md:border border-white/10 p-5 md:p-6 max-h-[90vh] overflow-y-auto">
+        <div className="w-10 h-1 rounded-full bg-white/15 mx-auto mb-4 md:hidden" />
+
+        <div className="flex items-center justify-between gap-4 mb-5">
+          <div>
+            <h2 id="backup-modal-title" className="text-lg font-semibold text-white">
+              Backup, Export &amp; Install
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              All records are stored locally on your device.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close backup modal"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {feedback && (
+          <div
+            role="status"
+            className={`mb-4 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm ${
+              feedback.type === 'success'
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+            }`}
+          >
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            )}
+            <span>{feedback.message}</span>
+          </div>
+        )}
+
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            className="w-full min-h-[56px] flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0B0E14] px-4 py-3 text-left hover:bg-white/[0.04] transition"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <FileSpreadsheet className="w-5 h-5 text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">Export CSV (Excel)</p>
+                <p className="text-xs text-slate-400 truncate">
+                  Download spreadsheet of all {sessions.length} work sessions
+                </p>
+              </div>
+            </div>
+            <Download className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleBackupJSON}
+            className="w-full min-h-[56px] flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0B0E14] px-4 py-3 text-left hover:bg-white/[0.04] transition"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Download className="w-5 h-5 text-sky-400 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">Download JSON Backup</p>
+                <p className="text-xs text-slate-400 truncate">
+                  Save full local database for safekeeping or phone transfer
+                </p>
+              </div>
+            </div>
+            <Download className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full min-h-[56px] flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0B0E14] px-4 py-3 text-left hover:bg-white/[0.04] transition"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Upload className="w-5 h-5 text-amber-400 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">Restore from JSON Backup</p>
+                <p className="text-xs text-slate-400 truncate">
+                  Merges sessions safely and prevents duplicate records
+                </p>
+              </div>
+            </div>
+            <Upload className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleFileSelected}
+            className="hidden"
+          />
+        </div>
+
+        {/* Install on Android / PWA Section */}
+        <div className="mt-5 rounded-xl border border-white/10 bg-[#0B0E14] p-4">
+          <div className="flex items-start gap-3">
+            <Smartphone className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-white">Install on Android</p>
+              <p className="mt-1 text-xs text-slate-400 leading-relaxed">
+                Open this app in Chrome on Android and tap Install App (or browser menu → Add to Home screen) to run completely offline. You can also build a native APK using the included GitHub Actions workflow.
+              </p>
+              <div className="mt-3">
+                <PWAInstallButton />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

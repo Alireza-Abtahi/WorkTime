@@ -1,0 +1,588 @@
+import type {
+  BackupPayload,
+  DaySummary,
+  MonthSummary,
+  RestoreResult,
+  WorkSession,
+} from '../types/work';
+
+export function generateSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `ws_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function pad2(n: number): string {
+  return String(Math.floor(Math.abs(n))).padStart(2, '0');
+}
+
+export function toLocalDateKey(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+export function toLocalTimeInputValue(date: Date): string {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+export function parseLocalDateAndTime(dateKey: string, timeHHMM: string): Date | null {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey.trim());
+  const timeMatch = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(timeHHMM.trim());
+  if (!dateMatch || !timeMatch) return null;
+
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]) - 1;
+  const day = Number(dateMatch[3]);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  const second = timeMatch[3] ? Number(timeMatch[3]) : 0;
+
+  if (month < 0 || month > 11 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return null;
+  }
+
+  const d = new Date(year, month, day, hour, minute, second, 0);
+  if (
+    d.getFullYear() !== year ||
+    d.getMonth() !== month ||
+    d.getDate() !== day
+  ) {
+    return null;
+  }
+  return d;
+}
+
+export function formatTime24(isoOrDate: string | Date): string {
+  const d = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate;
+  if (Number.isNaN(d.getTime())) return '--:--';
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+export function formatTime24WithSeconds(isoOrDate: string | Date): string {
+  const d = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate;
+  if (Number.isNaN(d.getTime())) return '--:--:--';
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+export function formatDateReadable(dateKeyOrDate: string | Date): string {
+  const d =
+    typeof dateKeyOrDate === 'string'
+      ? /^\d{4}-\d{2}-\d{2}$/.test(dateKeyOrDate)
+        ? parseLocalDateAndTime(dateKeyOrDate, '00:00')!
+        : new Date(dateKeyOrDate)
+      : dateKeyOrDate;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', {
+    weekday: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+export function formatDateLong(date: Date): string {
+  return date.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+export function formatMonthTitle(year: number, monthIndex: number): string {
+  const d = new Date(year, monthIndex, 1);
+  return d.toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+export function formatDurationHM(ms: number): string {
+  const safeMs = Math.max(0, ms);
+  const totalMinutes = Math.floor(safeMs / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours}h ${pad2(minutes)}m`;
+}
+
+export function formatDurationHMS(ms: number): string {
+  const safeMs = Math.max(0, ms);
+  const totalSeconds = Math.floor(safeMs / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
+}
+
+export function formatDecimalHours(ms: number): string {
+  const safeMs = Math.max(0, ms);
+  return (safeMs / 3600000).toFixed(2);
+}
+
+export function getSessionDurationMs(session: WorkSession): number {
+  if (!session.endTime) return 0;
+  const startMs = new Date(session.startTime).getTime();
+  const endMs = new Date(session.endTime).getTime();
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return 0;
+  // Never deduct lunch breaks or pauses automatically; full elapsed time counts.
+  return Math.max(0, endMs - startMs);
+}
+
+export function getActiveSession(sessions: WorkSession[]): WorkSession | null {
+  return sessions.find((s) => s.endTime === null) ?? null;
+}
+
+export function validateSessionTimes(
+  startIso: string,
+  endIso: string | null,
+  requireEnd: boolean = true
+): string | null {
+  const startMs = new Date(startIso).getTime();
+  if (Number.isNaN(startMs)) {
+    return 'Please provide a valid start date and time.';
+  }
+
+  if (endIso === null) {
+    if (requireEnd) {
+      return 'Please provide an end date and time.';
+    }
+    return null;
+  }
+
+  const endMs = new Date(endIso).getTime();
+  if (Number.isNaN(endMs)) {
+    return 'Please provide a valid end date and time.';
+  }
+  if (endMs < startMs) {
+    return 'End time cannot be earlier than start time.';
+  }
+  if (endMs === startMs) {
+    return 'End time must be after start time.';
+  }
+  return null;
+}
+
+export function startWorkSession(
+  sessions: WorkSession[],
+  now: Date = new Date(),
+  note?: string
+): { sessions: WorkSession[]; created?: WorkSession; error?: string } {
+  if (getActiveSession(sessions)) {
+    return {
+      sessions,
+      error: 'A work session is already active. End the current session before starting a new one.',
+    };
+  }
+
+  const iso = now.toISOString();
+  const created: WorkSession = {
+    id: generateSessionId(),
+    startTime: iso,
+    endTime: null,
+    note: note?.trim() || undefined,
+    createdAt: iso,
+    updatedAt: iso,
+  };
+
+  return {
+    sessions: [created, ...sessions],
+    created,
+  };
+}
+
+export function endWorkSession(
+  sessions: WorkSession[],
+  now: Date = new Date()
+): { sessions: WorkSession[]; finished?: WorkSession; error?: string } {
+  const active = getActiveSession(sessions);
+  if (!active) {
+    return {
+      sessions,
+      error: 'There is no active work session to end.',
+    };
+  }
+
+  const startMs = new Date(active.startTime).getTime();
+  const endMs = Math.max(now.getTime(), startMs + 1000);
+  const endIso = new Date(endMs).toISOString();
+
+  const finished: WorkSession = {
+    ...active,
+    endTime: endIso,
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    sessions: sessions.map((s) => (s.id === active.id ? finished : s)),
+    finished,
+  };
+}
+
+export function addManualSession(
+  sessions: WorkSession[],
+  input: { startTime: string; endTime: string; note?: string }
+): { sessions: WorkSession[]; created?: WorkSession; error?: string } {
+  const validationError = validateSessionTimes(input.startTime, input.endTime, true);
+  if (validationError) {
+    return { sessions, error: validationError };
+  }
+
+  const nowIso = new Date().toISOString();
+  const created: WorkSession = {
+    id: generateSessionId(),
+    startTime: new Date(input.startTime).toISOString(),
+    endTime: new Date(input.endTime).toISOString(),
+    note: input.note?.trim() || undefined,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  return {
+    sessions: [created, ...sessions],
+    created,
+  };
+}
+
+export function updateSession(
+  sessions: WorkSession[],
+  id: string,
+  input: { startTime: string; endTime: string | null; note?: string }
+): { sessions: WorkSession[]; updated?: WorkSession; error?: string } {
+  const existing = sessions.find((s) => s.id === id);
+  if (!existing) {
+    return { sessions, error: 'Session not found.' };
+  }
+
+  const isCurrentlyActive = existing.endTime === null && input.endTime === null;
+  const validationError = validateSessionTimes(
+    input.startTime,
+    input.endTime,
+    !isCurrentlyActive
+  );
+  if (validationError) {
+    return { sessions, error: validationError };
+  }
+
+  if (isCurrentlyActive && new Date(input.startTime).getTime() > Date.now()) {
+    return {
+      sessions,
+      error: 'Active session start time cannot be in the future.',
+    };
+  }
+
+  const updated: WorkSession = {
+    ...existing,
+    startTime: new Date(input.startTime).toISOString(),
+    endTime: input.endTime ? new Date(input.endTime).toISOString() : null,
+    note: input.note?.trim() || undefined,
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    sessions: sessions.map((s) => (s.id === id ? updated : s)),
+    updated,
+  };
+}
+
+export function deleteSession(sessions: WorkSession[], id: string): WorkSession[] {
+  return sessions.filter((s) => s.id !== id);
+}
+
+/**
+ * Computes exact overlap in milliseconds between a session and a local calendar window [rangeStartMs, rangeEndMs).
+ * Handles both same-day and cross-midnight shifts accurately without deducting breaks.
+ */
+export function getSessionOverlapMs(
+  session: WorkSession,
+  rangeStartMs: number,
+  rangeEndMs: number
+): number {
+  if (!session.endTime) return 0;
+  const sStart = new Date(session.startTime).getTime();
+  const sEnd = new Date(session.endTime).getTime();
+  if (Number.isNaN(sStart) || Number.isNaN(sEnd) || sEnd <= sStart) return 0;
+
+  const overlapStart = Math.max(sStart, rangeStartMs);
+  const overlapEnd = Math.min(sEnd, rangeEndMs);
+  return Math.max(0, overlapEnd - overlapStart);
+}
+
+export function getDayRangeMs(dateKey: string): { startMs: number; endMs: number } {
+  const startDate = parseLocalDateAndTime(dateKey, '00:00');
+  if (!startDate) return { startMs: 0, endMs: 0 };
+  const endDate = new Date(
+    startDate.getFullYear(),
+    startDate.getMonth(),
+    startDate.getDate() + 1,
+    0,
+    0,
+    0,
+    0
+  );
+  return { startMs: startDate.getTime(), endMs: endDate.getTime() };
+}
+
+export function getDaySummary(
+  sessions: WorkSession[],
+  dateKey: string
+): DaySummary {
+  const { startMs, endMs } = getDayRangeMs(dateKey);
+  const daySessions: WorkSession[] = [];
+  let completedMs = 0;
+  let hasActive = false;
+
+  for (const s of sessions) {
+    const overlap = getSessionOverlapMs(s, startMs, endMs);
+    const startsOnDay = toLocalDateKey(new Date(s.startTime)) === dateKey;
+    if (overlap > 0 || (startsOnDay && s.endTime === null)) {
+      daySessions.push(s);
+      if (s.endTime === null) {
+        hasActive = true;
+      } else {
+        completedMs += overlap;
+      }
+    }
+  }
+
+  daySessions.sort(
+    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+  );
+
+  return {
+    dateKey,
+    sessions: daySessions,
+    sessionCount: daySessions.length,
+    totalMs: completedMs,
+    completedMs,
+    activeMs: 0,
+    hasActive,
+  };
+}
+
+export function getMonthSummary(
+  sessions: WorkSession[],
+  year: number,
+  monthIndex: number
+): MonthSummary {
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const dayMap: MonthSummary['dayMap'] = {};
+  const uniqueSessionIds = new Set<string>();
+  let totalMs = 0;
+  let daysWorked = 0;
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateKey = `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
+    const summary = getDaySummary(sessions, dateKey);
+    if (summary.sessionCount > 0) {
+      dayMap[dateKey] = {
+        totalMs: summary.totalMs,
+        sessionCount: summary.sessionCount,
+        hasActive: summary.hasActive,
+      };
+      totalMs += summary.totalMs;
+      if (summary.totalMs > 0 || summary.sessions.some((s) => s.endTime !== null)) {
+        daysWorked += 1;
+      }
+      for (const s of summary.sessions) {
+        uniqueSessionIds.add(s.id);
+      }
+    }
+  }
+
+  return {
+    year,
+    monthIndex,
+    totalMs,
+    daysWorked,
+    totalSessions: uniqueSessionIds.size,
+    averageMsPerWorkingDay: daysWorked > 0 ? totalMs / daysWorked : 0,
+    dayMap,
+  };
+}
+
+export function getAllSessionDaySummaries(
+  sessions: WorkSession[]
+): DaySummary[] {
+  const dateKeys = new Set<string>();
+  for (const s of sessions) {
+    const start = new Date(s.startTime);
+    if (Number.isNaN(start.getTime())) continue;
+    dateKeys.add(toLocalDateKey(start));
+    if (s.endTime) {
+      const end = new Date(s.endTime);
+      if (!Number.isNaN(end.getTime())) {
+        const endKey = toLocalDateKey(end);
+        const endMidnight = parseLocalDateAndTime(endKey, '00:00');
+        if (endKey !== toLocalDateKey(start) && endMidnight && end.getTime() > endMidnight.getTime()) {
+          const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+          const limit = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+          while (cursor <= limit) {
+            dateKeys.add(toLocalDateKey(cursor));
+            cursor.setDate(cursor.getDate() + 1);
+          }
+        }
+      }
+    }
+  }
+
+  const summaries = Array.from(dateKeys)
+    .map((key) => getDaySummary(sessions, key))
+    .filter((d) => d.sessionCount > 0);
+
+  summaries.sort((a, b) => (a.dateKey < b.dateKey ? 1 : -1));
+  return summaries;
+}
+
+function escapeCsvCell(value: string): string {
+  if (/[",\n\r]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+export function exportSessionsToCSV(sessions: WorkSession[]): string {
+  const sorted = [...sessions].sort(
+    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+  );
+
+  const headers = [
+    'Session ID',
+    'Start Date',
+    'Entrance Time (24h)',
+    'End Date',
+    'Exit Time (24h)',
+    'Duration (HH:MM)',
+    'Duration (Hours)',
+    'Status',
+    'Note',
+  ];
+
+  const rows = sorted.map((s) => {
+    const startDate = new Date(s.startTime);
+    const endDate = s.endTime ? new Date(s.endTime) : null;
+    const durationMs = getSessionDurationMs(s);
+    const totalMinutes = Math.floor(durationMs / 60000);
+    const hhmm = endDate
+      ? `${pad2(Math.floor(totalMinutes / 60))}:${pad2(totalMinutes % 60)}`
+      : '';
+    const decimalHours = endDate ? formatDecimalHours(durationMs) : '';
+
+    return [
+      s.id,
+      toLocalDateKey(startDate),
+      formatTime24(startDate),
+      endDate ? toLocalDateKey(endDate) : '',
+      endDate ? formatTime24(endDate) : '',
+      hhmm,
+      decimalHours,
+      s.endTime ? 'Completed' : 'Entrance Saved',
+      s.note ?? '',
+    ]
+      .map(escapeCsvCell)
+      .join(',');
+  });
+
+  // Prepend UTF-8 BOM for Excel compatibility
+  return '\uFEFF' + [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+}
+
+export function createBackupPayload(sessions: WorkSession[]): BackupPayload {
+  return {
+    version: 1,
+    appName: 'WorkLedger',
+    exportedAt: new Date().toISOString(),
+    sessions: [...sessions].sort(
+      (a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
+    ),
+  };
+}
+
+function isValidSessionCandidate(raw: unknown): raw is WorkSession {
+  if (!raw || typeof raw !== 'object') return false;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.id !== 'string' || !obj.id.trim()) return false;
+  if (typeof obj.startTime !== 'string') return false;
+  if (obj.endTime !== null && typeof obj.endTime !== 'string') return false;
+  const err = validateSessionTimes(obj.startTime, obj.endTime, false);
+  return err === null;
+}
+
+export function restoreFromBackup(
+  existingSessions: WorkSession[],
+  rawPayload: unknown
+): RestoreResult {
+  let candidates: unknown[] = [];
+  if (Array.isArray(rawPayload)) {
+    candidates = rawPayload;
+  } else if (
+    rawPayload &&
+    typeof rawPayload === 'object' &&
+    Array.isArray((rawPayload as { sessions?: unknown[] }).sessions)
+  ) {
+    candidates = (rawPayload as { sessions: unknown[] }).sessions;
+  } else {
+    throw new Error('Invalid backup file format. Expected a WorkLedger JSON backup.');
+  }
+
+  const existingIds = new Set(existingSessions.map((s) => s.id));
+  const existingSignatures = new Set(
+    existingSessions.map(
+      (s) => `${new Date(s.startTime).getTime()}::${s.endTime ? new Date(s.endTime).getTime() : 'ACTIVE'}`
+    )
+  );
+  let hasActive = existingSessions.some((s) => s.endTime === null);
+
+  const additions: WorkSession[] = [];
+  let skippedDuplicates = 0;
+  let invalidCount = 0;
+
+  for (const item of candidates) {
+    if (!isValidSessionCandidate(item)) {
+      invalidCount += 1;
+      continue;
+    }
+
+    const startIso = new Date(item.startTime).toISOString();
+    const endIso = item.endTime ? new Date(item.endTime).toISOString() : null;
+    const signature = `${new Date(startIso).getTime()}::${endIso ? new Date(endIso).getTime() : 'ACTIVE'}`;
+
+    if (existingIds.has(item.id) || existingSignatures.has(signature)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+
+    // Never allow restoring a second simultaneous active session
+    if (endIso === null && hasActive) {
+      skippedDuplicates += 1;
+      continue;
+    }
+
+    if (endIso === null) {
+      hasActive = true;
+    }
+
+    const normalized: WorkSession = {
+      id: item.id,
+      startTime: startIso,
+      endTime: endIso,
+      note: typeof item.note === 'string' && item.note.trim() ? item.note.trim() : undefined,
+      createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+      updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
+    };
+
+    existingIds.add(normalized.id);
+    existingSignatures.add(signature);
+    additions.push(normalized);
+  }
+
+  const mergedSessions = [...additions, ...existingSessions].sort(
+    (a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
+  );
+
+  return {
+    mergedSessions,
+    addedCount: additions.length,
+    skippedDuplicates,
+    invalidCount,
+  };
+}

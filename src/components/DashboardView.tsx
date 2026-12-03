@@ -1,0 +1,302 @@
+import React, { useState } from 'react';
+import { LogIn, LogOut, Plus, Clock, CalendarDays, Layers } from 'lucide-react';
+import type { DaySummary, WorkSession } from '../types/work';
+import {
+  formatDateLong,
+  formatDateReadable,
+  formatDecimalHours,
+  formatDurationHM,
+  formatTime24,
+  toLocalDateKey,
+} from '../lib/timeTracker';
+import { SessionRow } from './SessionRow';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface DashboardViewProps {
+  now: Date;
+  todaySummary: DaySummary;
+  activeSession: WorkSession | null;
+  onStartWork: (note?: string) => void;
+  onEndWork: () => void;
+  onAddManual: () => void;
+  onEditSession: (session: WorkSession) => void;
+  onDeleteSession: (id: string) => void;
+  statusMessage: string | null;
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  now,
+  todaySummary,
+  activeSession,
+  onStartWork,
+  onEndWork,
+  onAddManual,
+  onEditSession,
+  onDeleteSession,
+  statusMessage,
+}) => {
+  const [quickNote, setQuickNote] = useState('');
+  const hasOpenEntrance = activeSession !== null;
+  const completedCount = todaySummary.sessions.filter((s) => s.endTime !== null).length;
+
+  const firstEntrance =
+    todaySummary.sessions.length > 0
+      ? formatTime24(todaySummary.sessions[0].startTime)
+      : '—';
+
+  const handleStart = () => {
+    onStartWork(quickNote);
+    setQuickNote('');
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column: Entrance / Exit Logger */}
+        <section
+          aria-label="Entrance and Exit Logger"
+          className="lg:col-span-5 rounded-2xl bg-[#131822] border border-white/[0.08] p-5 sm:p-6"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm text-slate-400">{formatDateLong(now)}</p>
+              <p className="mt-1 font-mono text-4xl sm:text-5xl font-bold tracking-tight text-white tabular-nums">
+                {formatTime24(now)}
+              </p>
+            </div>
+            <div className="shrink-0 text-right">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-tight">
+                <span
+                  aria-hidden="true"
+                  className={`h-2.5 w-2.5 rounded-full ${
+                    hasOpenEntrance ? 'bg-emerald-400' : 'bg-slate-600'
+                  }`}
+                />
+                <span className={hasOpenEntrance ? 'text-emerald-400' : 'text-slate-400'}>
+                  {hasOpenEntrance ? 'Entrance saved' : 'No open shift'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Saved Entrance Panel (Static timestamp — nothing runs in background) */}
+          <div
+            className={`mt-5 rounded-xl border p-4 ${
+              hasOpenEntrance
+                ? 'border-emerald-500/30 bg-emerald-500/[0.07]'
+                : 'border-white/[0.06] bg-[#0B0E14]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-slate-400">
+                {hasOpenEntrance ? 'Saved Entrance Time' : 'Shift Status'}
+              </span>
+              {hasOpenEntrance && activeSession && (
+                <span className="text-xs font-mono text-emerald-300 tabular-nums">
+                  {toLocalDateKey(new Date(activeSession.startTime)) === toLocalDateKey(now)
+                    ? 'Today'
+                    : formatDateReadable(toLocalDateKey(new Date(activeSession.startTime)))}
+                </span>
+              )}
+            </div>
+
+            {hasOpenEntrance && activeSession ? (
+              <>
+                <p className="mt-1.5 font-mono text-3xl sm:text-4xl font-bold text-emerald-400 tabular-nums">
+                  {formatTime24(activeSession.startTime)}
+                </p>
+                <p className="mt-1.5 text-xs text-slate-300">
+                  Entrance stored locally. Nothing runs in the background — press END WORK when you leave.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="mt-1.5 text-lg font-semibold text-slate-200">
+                  Ready to log arrival
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Press START WORK to save your entrance time, then END WORK when you get out.
+                </p>
+              </>
+            )}
+          </div>
+
+          {!hasOpenEntrance && (
+            <div className="mt-4">
+              <label htmlFor="quick-shift-note" className="sr-only">
+                Optional note for next session
+              </label>
+              <input
+                id="quick-shift-note"
+                type="text"
+                maxLength={80}
+                value={quickNote}
+                onChange={(e) => setQuickNote(e.target.value)}
+                placeholder="Optional note (e.g. Morning shift, remote)"
+                className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          )}
+
+          {/* Two Large Primary Action Buttons */}
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={hasOpenEntrance}
+              onClick={handleStart}
+              className={`min-h-[68px] w-full rounded-2xl px-4 py-3 flex flex-col items-center justify-center transition active:scale-[0.98] ${
+                hasOpenEntrance
+                  ? 'bg-slate-800/70 text-slate-500 border border-white/[0.06] cursor-not-allowed'
+                  : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+              }`}
+            >
+              <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
+                <LogIn className="w-5 h-5 shrink-0" />
+                <span>START WORK</span>
+              </span>
+              <span
+                className={`text-[11px] font-medium mt-0.5 ${
+                  hasOpenEntrance ? 'text-slate-500' : 'text-slate-900/80'
+                }`}
+              >
+                Save entrance time
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!hasOpenEntrance}
+              onClick={onEndWork}
+              className={`min-h-[68px] w-full rounded-2xl px-4 py-3 flex flex-col items-center justify-center transition active:scale-[0.98] ${
+                !hasOpenEntrance
+                  ? 'bg-slate-800/70 text-slate-500 border border-white/[0.06] cursor-not-allowed'
+                  : 'bg-rose-600 text-white hover:bg-rose-500'
+              }`}
+            >
+              <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
+                <LogOut className="w-5 h-5 shrink-0" />
+                <span>END WORK</span>
+              </span>
+              <span
+                className={`text-[11px] font-medium mt-0.5 ${
+                  !hasOpenEntrance ? 'text-slate-500' : 'text-rose-100'
+                }`}
+              >
+                Save exit time
+              </span>
+            </button>
+          </div>
+
+          {statusMessage && (
+            <p role="status" className="mt-3 text-xs text-emerald-300 font-medium">
+              {statusMessage}
+            </p>
+          )}
+
+          <div className="mt-4 pt-4 border-t border-white/[0.06] flex items-center justify-between gap-3 flex-wrap">
+            <button
+              type="button"
+              onClick={onAddManual}
+              className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl border border-white/10 bg-[#0B0E14] text-sm font-medium text-slate-200 hover:bg-white/5 transition"
+            >
+              <Plus className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Add Missed Session</span>
+            </button>
+            <PWAInstallButton compact />
+          </div>
+        </section>
+
+        {/* Right Column: Today's Metrics & Session Log */}
+        <section
+          aria-label="Today Summary and Sessions"
+          className="lg:col-span-7 space-y-5"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-2xl bg-[#131822] border border-white/[0.08] p-4">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span>Total Today</span>
+                <Clock className="w-4 h-4 text-slate-500" />
+              </div>
+              <p className="mt-2 font-mono text-2xl font-bold text-white tabular-nums">
+                {formatDurationHM(todaySummary.totalMs)}
+              </p>
+              <p className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
+                {formatDecimalHours(todaySummary.totalMs)} hrs completed
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-[#131822] border border-white/[0.08] p-4">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span>Sessions Today</span>
+                <Layers className="w-4 h-4 text-slate-500" />
+              </div>
+              <p className="mt-2 font-mono text-2xl font-bold text-white tabular-nums">
+                {completedCount}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {todaySummary.hasActive ? '+ 1 entrance waiting' : 'Completed shifts'}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-[#131822] border border-white/[0.08] p-4">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span>First Entrance</span>
+                <CalendarDays className="w-4 h-4 text-slate-500" />
+              </div>
+              <p className="mt-2 font-mono text-2xl font-bold text-white tabular-nums">
+                {firstEntrance}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-400">24-hour local time</p>
+            </div>
+          </div>
+
+          {/* Today's Sessions Card */}
+          <div className="rounded-2xl bg-[#131822] border border-white/[0.08] overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-white/[0.08]">
+              <div>
+                <h2 className="text-base font-semibold text-white">Today&apos;s Shifts</h2>
+                <p className="text-xs text-slate-400">
+                  {todaySummary.sessionCount === 0
+                    ? 'No entrance or exit recorded yet today'
+                    : `${completedCount} completed${
+                        todaySummary.hasActive ? ' · 1 open entrance' : ''
+                      } · ${formatDurationHM(todaySummary.totalMs)}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onAddManual}
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-emerald-400 hover:bg-emerald-500/10 transition"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add</span>
+              </button>
+            </div>
+
+            {todaySummary.sessions.length === 0 ? (
+              <div className="px-4 py-10 text-center">
+                <p className="text-sm text-slate-400">
+                  No shifts recorded for today yet.
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Tap START WORK to save your entrance time, or add a missed shift manually.
+                </p>
+              </div>
+            ) : (
+              <div>
+                {todaySummary.sessions.map((session) => (
+                  <SessionRow
+                    key={session.id}
+                    session={session}
+                    onEdit={onEditSession}
+                    onDelete={onDeleteSession}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
