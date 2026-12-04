@@ -1,10 +1,19 @@
 import type {
   BackupPayload,
+  CalendarSystem,
   DaySummary,
   MonthSummary,
   RestoreResult,
   WorkSession,
 } from '../types/work';
+import {
+  formatJalaliDateLong,
+  formatJalaliDateNumeric,
+  formatJalaliDateShort,
+  formatJalaliMonthTitle,
+  getJalaliMonthLength,
+  jalaliToDateKey,
+} from './jalali';
 
 export function generateSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -95,6 +104,43 @@ export function formatMonthTitle(year: number, monthIndex: number): string {
     month: 'long',
     year: 'numeric',
   });
+}
+
+export function formatDateReadableForCalendar(
+  dateKeyOrDate: string | Date,
+  calendarSystem: CalendarSystem
+): string {
+  if (calendarSystem === 'jalali') {
+    const key =
+      typeof dateKeyOrDate === 'string'
+        ? /^\d{4}-\d{2}-\d{2}$/.test(dateKeyOrDate)
+          ? dateKeyOrDate
+          : toLocalDateKey(new Date(dateKeyOrDate))
+        : toLocalDateKey(dateKeyOrDate);
+    return formatJalaliDateShort(key);
+  }
+  return formatDateReadable(dateKeyOrDate);
+}
+
+export function formatDateLongForCalendar(
+  date: Date,
+  calendarSystem: CalendarSystem
+): string {
+  if (calendarSystem === 'jalali') {
+    return formatJalaliDateLong(date);
+  }
+  return formatDateLong(date);
+}
+
+export function formatMonthTitleForCalendar(
+  year: number,
+  monthIndex: number,
+  calendarSystem: CalendarSystem
+): string {
+  if (calendarSystem === 'jalali') {
+    return formatJalaliMonthTitle(year, monthIndex);
+  }
+  return formatMonthTitle(year, monthIndex);
 }
 
 export function formatDurationHM(ms: number): string {
@@ -362,16 +408,23 @@ export function getDaySummary(
 export function getMonthSummary(
   sessions: WorkSession[],
   year: number,
-  monthIndex: number
+  monthIndex: number,
+  calendarSystem: CalendarSystem = 'gregorian'
 ): MonthSummary {
-  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const daysInMonth =
+    calendarSystem === 'jalali'
+      ? getJalaliMonthLength(year, monthIndex + 1)
+      : new Date(year, monthIndex + 1, 0).getDate();
   const dayMap: MonthSummary['dayMap'] = {};
   const uniqueSessionIds = new Set<string>();
   let totalMs = 0;
   let daysWorked = 0;
 
   for (let day = 1; day <= daysInMonth; day++) {
-    const dateKey = `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
+    const dateKey =
+      calendarSystem === 'jalali'
+        ? jalaliToDateKey(year, monthIndex + 1, day)
+        : `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
     const summary = getDaySummary(sessions, dateKey);
     if (summary.sessionCount > 0) {
       dayMap[dateKey] = {
@@ -440,15 +493,21 @@ function escapeCsvCell(value: string): string {
   return value;
 }
 
-export function exportSessionsToCSV(sessions: WorkSession[]): string {
+export function exportSessionsToCSV(
+  sessions: WorkSession[],
+  calendarSystem: CalendarSystem = 'gregorian'
+): string {
   const sorted = [...sessions].sort(
     (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
   );
 
+  const includeJalali = calendarSystem === 'jalali';
   const headers = [
     'Session ID',
+    ...(includeJalali ? ['Start Date (Jalali)'] : []),
     'Start Date',
     'Entrance Time (24h)',
+    ...(includeJalali ? ['End Date (Jalali)'] : []),
     'End Date',
     'Exit Time (24h)',
     'Duration (HH:MM)',
@@ -460,6 +519,8 @@ export function exportSessionsToCSV(sessions: WorkSession[]): string {
   const rows = sorted.map((s) => {
     const startDate = new Date(s.startTime);
     const endDate = s.endTime ? new Date(s.endTime) : null;
+    const startKey = toLocalDateKey(startDate);
+    const endKey = endDate ? toLocalDateKey(endDate) : '';
     const durationMs = getSessionDurationMs(s);
     const totalMinutes = Math.floor(durationMs / 60000);
     const hhmm = endDate
@@ -469,9 +530,11 @@ export function exportSessionsToCSV(sessions: WorkSession[]): string {
 
     return [
       s.id,
-      toLocalDateKey(startDate),
+      ...(includeJalali ? [formatJalaliDateNumeric(startKey)] : []),
+      startKey,
       formatTime24(startDate),
-      endDate ? toLocalDateKey(endDate) : '',
+      ...(includeJalali ? [endKey ? formatJalaliDateNumeric(endKey) : ''] : []),
+      endKey,
       endDate ? formatTime24(endDate) : '',
       hhmm,
       decimalHours,

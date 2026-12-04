@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
+  Calendar,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -8,7 +9,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { WorkSession } from '../types/work';
+import type { CalendarSystem, WorkSession } from '../types/work';
 import {
   createBackupPayload,
   exportSessionsToCSV,
@@ -20,6 +21,8 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface BackupExportModalProps {
   isOpen: boolean;
   sessions: WorkSession[];
+  calendarSystem: CalendarSystem;
+  onChangeCalendarSystem: (system: CalendarSystem) => void;
   onClose: () => void;
   onRestoreSessions: (mergedSessions: WorkSession[]) => void;
 }
@@ -27,6 +30,8 @@ interface BackupExportModalProps {
 export const BackupExportModal: React.FC<BackupExportModalProps> = ({
   isOpen,
   sessions,
+  calendarSystem,
+  onChangeCalendarSystem,
   onClose,
   onRestoreSessions,
 }) => {
@@ -53,11 +58,13 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
   };
 
   const handleExportCSV = () => {
-    const csv = exportSessionsToCSV(sessions);
+    const csv = exportSessionsToCSV(sessions, calendarSystem);
     triggerDownload(csv, `workledger-history-${dateStamp}.csv`, 'text/csv;charset=utf-8;');
     setFeedback({
       type: 'success',
-      message: `Exported ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} to CSV (Excel-ready).`,
+      message: `Exported ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} to CSV (${
+        calendarSystem === 'jalali' ? 'with Jalali + Gregorian dates' : 'Excel-ready'
+      }).`,
     });
   };
 
@@ -121,7 +128,7 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
         <div className="flex items-center justify-between gap-4 mb-5">
           <div>
             <h2 id="backup-modal-title" className="text-lg font-semibold text-white">
-              Backup, Export &amp; Install
+              Settings, Backup &amp; Export
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               All records are stored locally on your device.
@@ -135,6 +142,50 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* Calendar System Preference */}
+        <div className="mb-4 rounded-xl border border-white/10 bg-[#0B0E14] p-4">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <Calendar className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div>
+                <p className="text-sm font-semibold text-white">Calendar System</p>
+                <p className="text-xs text-slate-400">
+                  Organizes dates, months, stats, and exports
+                </p>
+              </div>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Choose calendar system"
+              className="flex items-center gap-1 p-1 rounded-xl bg-[#131822] border border-white/10"
+            >
+              <button
+                type="button"
+                onClick={() => onChangeCalendarSystem('gregorian')}
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap ${
+                  calendarSystem === 'gregorian'
+                    ? 'bg-emerald-500 text-slate-950 font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Gregorian
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeCalendarSystem('jalali')}
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap ${
+                  calendarSystem === 'jalali'
+                    ? 'bg-emerald-500 text-slate-950 font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Jalali (Solar Hijri)
+              </button>
+            </div>
+          </div>
         </div>
 
         {feedback && (

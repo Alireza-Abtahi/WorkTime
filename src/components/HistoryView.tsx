@@ -1,18 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, RotateCcw } from 'lucide-react';
-import type { WorkSession } from '../types/work';
+import type { CalendarSystem, WorkSession } from '../types/work';
 import {
-  formatDateReadable,
+  formatDateReadableForCalendar,
   formatDecimalHours,
   formatDurationHM,
   getAllSessionDaySummaries,
+  pad2,
   toLocalDateKey,
 } from '../lib/timeTracker';
+import { dateToJalali, formatJalaliYearMonthKey } from '../lib/jalali';
+import { JalaliDatePicker, JalaliMonthPicker } from './JalaliDatePicker';
 import { SessionRow } from './SessionRow';
 
 interface HistoryViewProps {
   sessions: WorkSession[];
   now: Date;
+  calendarSystem: CalendarSystem;
   onAddSessionForDate: (dateKey: string) => void;
   onEditSession: (session: WorkSession) => void;
   onDeleteSession: (id: string) => void;
@@ -23,15 +27,19 @@ type FilterMode = 'all' | 'month' | 'date';
 export const HistoryView: React.FC<HistoryViewProps> = ({
   sessions,
   now,
+  calendarSystem,
   onAddSessionForDate,
   onEditSession,
   onDeleteSession,
 }) => {
   const todayKey = toLocalDateKey(now);
-  const currentMonthKey = todayKey.slice(0, 7);
+  const currentGregorianMonthKey = todayKey.slice(0, 7);
+  const currentJalali = dateToJalali(now);
 
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
-  const [filterMonth, setFilterMonth] = useState(currentMonthKey);
+  const [filterMonth, setFilterMonth] = useState(currentGregorianMonthKey);
+  const [jalaliFilterYear, setJalaliFilterYear] = useState(currentJalali.jy);
+  const [jalaliFilterMonthIdx, setJalaliFilterMonthIdx] = useState(currentJalali.jm - 1);
   const [filterDate, setFilterDate] = useState(todayKey);
   const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({
     [todayKey]: true,
@@ -44,13 +52,27 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   const filteredSummaries = useMemo(() => {
     if (filterMode === 'month') {
+      if (calendarSystem === 'jalali') {
+        const targetYM = `${jalaliFilterYear}-${pad2(jalaliFilterMonthIdx + 1)}`;
+        return allDaySummaries.filter(
+          (d) => formatJalaliYearMonthKey(d.dateKey) === targetYM
+        );
+      }
       return allDaySummaries.filter((d) => d.dateKey.startsWith(filterMonth));
     }
     if (filterMode === 'date') {
       return allDaySummaries.filter((d) => d.dateKey === filterDate);
     }
     return allDaySummaries;
-  }, [allDaySummaries, filterMode, filterMonth, filterDate]);
+  }, [
+    allDaySummaries,
+    filterMode,
+    filterMonth,
+    filterDate,
+    calendarSystem,
+    jalaliFilterYear,
+    jalaliFilterMonthIdx,
+  ]);
 
   const totalFilteredMs = useMemo(
     () => filteredSummaries.reduce((acc, d) => acc + d.totalMs, 0),
@@ -90,24 +112,43 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            {filterMode === 'month' && (
-              <input
-                type="month"
-                aria-label="Filter by month"
-                value={filterMonth}
-                onChange={(e) => e.target.value && setFilterMonth(e.target.value)}
-                className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
-              />
-            )}
-            {filterMode === 'date' && (
-              <input
-                type="date"
-                aria-label="Filter by specific date"
-                value={filterDate}
-                onChange={(e) => e.target.value && setFilterDate(e.target.value)}
-                className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
-              />
-            )}
+            {filterMode === 'month' &&
+              (calendarSystem === 'jalali' ? (
+                <JalaliMonthPicker
+                  year={jalaliFilterYear}
+                  monthIndex0={jalaliFilterMonthIdx}
+                  onChange={(y, m) => {
+                    setJalaliFilterYear(y);
+                    setJalaliFilterMonthIdx(m);
+                  }}
+                />
+              ) : (
+                <input
+                  type="month"
+                  aria-label="Filter by month"
+                  value={filterMonth}
+                  onChange={(e) => e.target.value && setFilterMonth(e.target.value)}
+                  className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
+                />
+              ))}
+
+            {filterMode === 'date' &&
+              (calendarSystem === 'jalali' ? (
+                <JalaliDatePicker
+                  value={filterDate}
+                  onChange={setFilterDate}
+                  ariaLabelPrefix="History filter"
+                />
+              ) : (
+                <input
+                  type="date"
+                  aria-label="Filter by specific date"
+                  value={filterDate}
+                  onChange={(e) => e.target.value && setFilterDate(e.target.value)}
+                  className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
+                />
+              ))}
+
             {filterMode !== 'all' && (
               <button
                 type="button"
@@ -178,7 +219,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       )}
                       <div className="min-w-0">
                         <p className="text-sm sm:text-base font-semibold text-white truncate">
-                          {formatDateReadable(day.dateKey)}
+                          {formatDateReadableForCalendar(day.dateKey, calendarSystem)}
                         </p>
                         <p className="text-xs text-slate-400">
                           {day.sessionCount}{' '}

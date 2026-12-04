@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { WorkSession } from '../types/work';
+import type { CalendarSystem, WorkSession } from '../types/work';
 import {
-  formatDateReadable,
+  formatDateReadableForCalendar,
   formatDecimalHours,
   formatDurationHM,
-  formatMonthTitle,
+  formatMonthTitleForCalendar,
   formatTime24,
   getDayRangeMs,
   getDaySummary,
@@ -15,16 +15,45 @@ import {
   pad2,
   toLocalDateKey,
 } from '../lib/timeTracker';
+import {
+  dateToJalali,
+  getJalaliMonthLength,
+  jalaliToDateKey,
+} from '../lib/jalali';
+import { JalaliDatePicker } from './JalaliDatePicker';
 
 interface StatisticsViewProps {
   sessions: WorkSession[];
   now: Date;
+  calendarSystem: CalendarSystem;
 }
 
-export const StatisticsView: React.FC<StatisticsViewProps> = ({ sessions, now }) => {
+export const StatisticsView: React.FC<StatisticsViewProps> = ({
+  sessions,
+  now,
+  calendarSystem,
+}) => {
   const [selectedDateKey, setSelectedDateKey] = useState(toLocalDateKey(now));
-  const [statsYear, setStatsYear] = useState(now.getFullYear());
-  const [statsMonth, setStatsMonth] = useState(now.getMonth());
+  const [statsYear, setStatsYear] = useState(() =>
+    calendarSystem === 'jalali' ? dateToJalali(now).jy : now.getFullYear()
+  );
+  const [statsMonth, setStatsMonth] = useState(() =>
+    calendarSystem === 'jalali' ? dateToJalali(now).jm - 1 : now.getMonth()
+  );
+
+  // Keep monthly stats aligned when switching calendar system
+  useEffect(() => {
+    const [sy, sm, sd] = selectedDateKey.split('-').map(Number);
+    const anchor = new Date(sy, sm - 1, sd);
+    if (calendarSystem === 'jalali') {
+      const j = dateToJalali(anchor);
+      setStatsYear(j.jy);
+      setStatsMonth(j.jm - 1);
+    } else {
+      setStatsYear(anchor.getFullYear());
+      setStatsMonth(anchor.getMonth());
+    }
+  }, [calendarSystem]);
 
   const daySummary = useMemo(
     () => getDaySummary(sessions, selectedDateKey),
@@ -32,8 +61,8 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({ sessions, now })
   );
 
   const monthSummary = useMemo(
-    () => getMonthSummary(sessions, statsYear, statsMonth),
-    [sessions, statsYear, statsMonth]
+    () => getMonthSummary(sessions, statsYear, statsMonth, calendarSystem),
+    [sessions, statsYear, statsMonth, calendarSystem]
   );
 
   const dayTimelineBlocks = useMemo(() => {
@@ -59,15 +88,21 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({ sessions, now })
   }, [daySummary.sessions, selectedDateKey]);
 
   const monthDaysArray = useMemo(() => {
-    const daysInMonth = new Date(statsYear, statsMonth + 1, 0).getDate();
+    const daysInMonth =
+      calendarSystem === 'jalali'
+        ? getJalaliMonthLength(statsYear, statsMonth + 1)
+        : new Date(statsYear, statsMonth + 1, 0).getDate();
     const list: Array<{ day: number; dateKey: string; totalMs: number }> = [];
     for (let day = 1; day <= daysInMonth; day++) {
-      const dateKey = `${statsYear}-${pad2(statsMonth + 1)}-${pad2(day)}`;
+      const dateKey =
+        calendarSystem === 'jalali'
+          ? jalaliToDateKey(statsYear, statsMonth + 1, day)
+          : `${statsYear}-${pad2(statsMonth + 1)}-${pad2(day)}`;
       const entry = monthSummary.dayMap[dateKey];
       list.push({ day, dateKey, totalMs: entry?.totalMs ?? 0 });
     }
     return list;
-  }, [statsYear, statsMonth, monthSummary]);
+  }, [statsYear, statsMonth, monthSummary, calendarSystem]);
 
   const maxMonthDayMs = useMemo(() => {
     const peak = Math.max(...monthDaysArray.map((d) => d.totalMs), 0);
@@ -105,15 +140,15 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({ sessions, now })
         aria-label="Daily Statistics"
         className="rounded-2xl bg-[#131822] border border-white/[0.08] p-5 sm:p-6"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
           <div>
             <h2 className="text-lg font-bold text-white">Daily Statistics</h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {formatDateReadable(selectedDateKey)}
+              {formatDateReadableForCalendar(selectedDateKey, calendarSystem)}
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => shiftDay(-1)}
@@ -122,13 +157,23 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({ sessions, now })
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <input
-              type="date"
-              aria-label="Select date for daily statistics"
-              value={selectedDateKey}
-              onChange={(e) => e.target.value && setSelectedDateKey(e.target.value)}
-              className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-xs sm:text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
-            />
+
+            {calendarSystem === 'jalali' ? (
+              <JalaliDatePicker
+                value={selectedDateKey}
+                onChange={setSelectedDateKey}
+                ariaLabelPrefix="Daily statistics"
+              />
+            ) : (
+              <input
+                type="date"
+                aria-label="Select date for daily statistics"
+                value={selectedDateKey}
+                onChange={(e) => e.target.value && setSelectedDateKey(e.target.value)}
+                className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-xs sm:text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
+              />
+            )}
+
             <button
               type="button"
               onClick={() => shiftDay(1)}
@@ -157,7 +202,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({ sessions, now })
               {daySummary.sessionCount}
             </p>
             <p className="mt-0.5 text-xs text-slate-400">
-              {daySummary.hasActive ? 'Includes active shift' : 'Recorded shifts'}
+              {daySummary.hasActive ? 'Includes open entrance' : 'Recorded shifts'}
             </p>
           </div>
         </div>
@@ -239,7 +284,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({ sessions, now })
           <div>
             <h2 className="text-lg font-bold text-white">Monthly Statistics</h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {formatMonthTitle(statsYear, statsMonth)}
+              {formatMonthTitleForCalendar(statsYear, statsMonth, calendarSystem)}
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -303,7 +348,8 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({ sessions, now })
         {/* Month Daily Bars */}
         <div>
           <p className="text-xs text-slate-400 mb-3">
-            Daily distribution across {formatMonthTitle(statsYear, statsMonth)} (tap a bar to inspect day)
+            Daily distribution across{' '}
+            {formatMonthTitleForCalendar(statsYear, statsMonth, calendarSystem)} (tap a bar to inspect day)
           </p>
           <div className="h-28 flex items-end gap-1 rounded-xl bg-[#0B0E14] border border-white/[0.06] p-3">
             {monthDaysArray.map((item) => {
@@ -317,8 +363,8 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({ sessions, now })
                   key={item.dateKey}
                   type="button"
                   onClick={() => setSelectedDateKey(item.dateKey)}
-                  title={`${item.dateKey}: ${formatDurationHM(item.totalMs)}`}
-                  aria-label={`${item.dateKey}: ${formatDurationHM(item.totalMs)}`}
+                  title={`${formatDateReadableForCalendar(item.dateKey, calendarSystem)}: ${formatDurationHM(item.totalMs)}`}
+                  aria-label={`${formatDateReadableForCalendar(item.dateKey, calendarSystem)}: ${formatDurationHM(item.totalMs)}`}
                   className="flex-1 h-full flex flex-col justify-end items-center group"
                 >
                   <div

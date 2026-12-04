@@ -6,7 +6,7 @@ import {
   Database,
   History,
 } from 'lucide-react';
-import type { WorkSession } from './types/work';
+import type { CalendarSystem, WorkSession } from './types/work';
 import {
   addManualSession,
   deleteSession,
@@ -18,9 +18,11 @@ import {
   updateSession,
 } from './lib/timeTracker';
 import {
+  loadCalendarSystem,
   loadSessionsFromIDB,
   loadSessionsSync,
   requestPersistentStorage,
+  saveCalendarSystem,
   saveSessionsSync,
   saveSessionsToIDB,
 } from './lib/storage';
@@ -36,6 +38,9 @@ type TabKey = 'today' | 'calendar' | 'stats' | 'history';
 
 export default function App() {
   const [sessions, setSessions] = useState<WorkSession[]>(() => loadSessionsSync());
+  const [calendarSystem, setCalendarSystem] = useState<CalendarSystem>(() =>
+    loadCalendarSystem()
+  );
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [now, setNow] = useState<Date>(() => new Date());
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -81,6 +86,11 @@ export default function App() {
     setSessions(nextSessions);
     saveSessionsSync(nextSessions);
     void saveSessionsToIDB(nextSessions);
+  }, []);
+
+  const handleChangeCalendarSystem = useCallback((next: CalendarSystem) => {
+    setCalendarSystem(next);
+    saveCalendarSystem(next);
   }, []);
 
   const flashStatus = useCallback((msg: string) => {
@@ -249,6 +259,8 @@ export default function App() {
         {activeTab === 'today' && (
           <DashboardView
             now={now}
+            calendarSystem={calendarSystem}
+            onChangeCalendarSystem={handleChangeCalendarSystem}
             todaySummary={todaySummary}
             activeSession={activeSession}
             onStartWork={handleStartWork}
@@ -264,18 +276,27 @@ export default function App() {
           <CalendarView
             sessions={sessions}
             now={now}
+            calendarSystem={calendarSystem}
+            onChangeCalendarSystem={handleChangeCalendarSystem}
             onAddSessionForDate={(dateKey) => handleOpenAddModal(dateKey)}
             onEditSession={handleOpenEditModal}
             onDeleteSession={handleDeleteSession}
           />
         )}
 
-        {activeTab === 'stats' && <StatisticsView sessions={sessions} now={now} />}
+        {activeTab === 'stats' && (
+          <StatisticsView
+            sessions={sessions}
+            now={now}
+            calendarSystem={calendarSystem}
+          />
+        )}
 
         {activeTab === 'history' && (
           <HistoryView
             sessions={sessions}
             now={now}
+            calendarSystem={calendarSystem}
             onAddSessionForDate={(dateKey) => handleOpenAddModal(dateKey)}
             onEditSession={handleOpenEditModal}
             onDeleteSession={handleDeleteSession}
@@ -313,6 +334,7 @@ export default function App() {
       <SessionModal
         isOpen={sessionModal.isOpen}
         mode={sessionModal.mode}
+        calendarSystem={calendarSystem}
         initialDateKey={sessionModal.initialDateKey}
         session={sessionModal.session}
         onClose={() => setSessionModal((prev) => ({ ...prev, isOpen: false }))}
@@ -322,6 +344,8 @@ export default function App() {
       <BackupExportModal
         isOpen={isBackupOpen}
         sessions={sessions}
+        calendarSystem={calendarSystem}
+        onChangeCalendarSystem={handleChangeCalendarSystem}
         onClose={() => setIsBackupOpen(false)}
         onRestoreSessions={handleRestoreSessions}
       />

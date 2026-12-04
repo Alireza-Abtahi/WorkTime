@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { LogIn, LogOut, Plus, Clock, CalendarDays, Layers } from 'lucide-react';
-import type { DaySummary, WorkSession } from '../types/work';
+import type { CalendarSystem, DaySummary, WorkSession } from '../types/work';
 import {
-  formatDateLong,
-  formatDateReadable,
+  formatDateLongForCalendar,
+  formatDateReadableForCalendar,
   formatDecimalHours,
   formatDurationHM,
   formatTime24,
@@ -14,6 +14,8 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface DashboardViewProps {
   now: Date;
+  calendarSystem: CalendarSystem;
+  onChangeCalendarSystem: (system: CalendarSystem) => void;
   todaySummary: DaySummary;
   activeSession: WorkSession | null;
   onStartWork: (note?: string) => void;
@@ -26,6 +28,8 @@ interface DashboardViewProps {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   now,
+  calendarSystem,
+  onChangeCalendarSystem,
   todaySummary,
   activeSession,
   onStartWork,
@@ -58,13 +62,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           className="lg:col-span-5 rounded-2xl bg-[#131822] border border-white/[0.08] p-5 sm:p-6"
         >
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-sm text-slate-400">{formatDateLong(now)}</p>
+            <div className="min-w-0">
+              <p className="text-sm text-slate-400">
+                {formatDateLongForCalendar(now, calendarSystem)}
+              </p>
               <p className="mt-1 font-mono text-4xl sm:text-5xl font-bold tracking-tight text-white tabular-nums">
                 {formatTime24(now)}
               </p>
             </div>
-            <div className="shrink-0 text-right">
+            <div className="shrink-0 text-right space-y-2">
               <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-tight">
                 <span
                   aria-hidden="true"
@@ -75,6 +81,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <span className={hasOpenEntrance ? 'text-emerald-400' : 'text-slate-400'}>
                   {hasOpenEntrance ? 'Entrance saved' : 'No open shift'}
                 </span>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Calendar system switcher"
+                className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0B0E14] border border-white/[0.08]"
+              >
+                <button
+                  type="button"
+                  onClick={() => onChangeCalendarSystem('gregorian')}
+                  className={`px-2 py-1 rounded-md text-[11px] font-medium transition whitespace-nowrap ${
+                    calendarSystem === 'gregorian'
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Gregorian
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeCalendarSystem('jalali')}
+                  className={`px-2 py-1 rounded-md text-[11px] font-medium transition whitespace-nowrap ${
+                    calendarSystem === 'jalali'
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Jalali
+                </button>
               </div>
             </div>
           </div>
@@ -95,7 +130,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <span className="text-xs font-mono text-emerald-300 tabular-nums">
                   {toLocalDateKey(new Date(activeSession.startTime)) === toLocalDateKey(now)
                     ? 'Today'
-                    : formatDateReadable(toLocalDateKey(new Date(activeSession.startTime)))}
+                    : formatDateReadableForCalendar(
+                        toLocalDateKey(new Date(activeSession.startTime)),
+                        calendarSystem
+                      )}
                 </span>
               )}
             </div>

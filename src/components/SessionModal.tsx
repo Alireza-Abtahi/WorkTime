@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, X } from 'lucide-react';
-import type { WorkSession } from '../types/work';
+import type { CalendarSystem, WorkSession } from '../types/work';
 import {
   parseLocalDateAndTime,
   toLocalDateKey,
   toLocalTimeInputValue,
   validateSessionTimes,
 } from '../lib/timeTracker';
+import { JalaliDatePicker } from './JalaliDatePicker';
 
 interface SessionModalProps {
   isOpen: boolean;
   mode: 'add' | 'edit';
+  calendarSystem: CalendarSystem;
   initialDateKey?: string;
   session?: WorkSession | null;
   onClose: () => void;
@@ -25,6 +27,7 @@ interface SessionModalProps {
 export const SessionModal: React.FC<SessionModalProps> = ({
   isOpen,
   mode,
+  calendarSystem,
   initialDateKey,
   session,
   onClose,
@@ -125,13 +128,18 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         <div className="w-10 h-1 rounded-full bg-white/15 mx-auto mb-4 md:hidden" />
 
         <div className="flex items-center justify-between gap-4 mb-5">
-          <h2 id="session-modal-title" className="text-lg font-semibold text-white">
-            {mode === 'add'
-              ? 'Add Work Session'
-              : isEditingActive
-              ? 'Edit Saved Entrance'
-              : 'Edit Work Session'}
-          </h2>
+          <div>
+            <h2 id="session-modal-title" className="text-lg font-semibold text-white">
+              {mode === 'add'
+                ? 'Add Work Session'
+                : isEditingActive
+                ? 'Edit Saved Entrance'
+                : 'Edit Work Session'}
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {calendarSystem === 'jalali' ? 'Solar Hijri (Jalali) dates' : 'Gregorian dates'} · 24-hour time
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -153,26 +161,37 @@ export const SessionModal: React.FC<SessionModalProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3">
             <div>
               <label
-                htmlFor="session-start-date"
+                htmlFor={calendarSystem === 'gregorian' ? 'session-start-date' : undefined}
                 className="block text-xs font-medium text-slate-400 mb-1.5"
               >
-                Start Date
+                Start Date {calendarSystem === 'jalali' ? '(Jalali)' : ''}
               </label>
-              <input
-                id="session-start-date"
-                type="date"
-                required
-                value={startDate}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setStartDate(val);
-                  if (mode === 'add' && !endDate) setEndDate(val);
-                }}
-                className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3.5 py-2.5 text-sm text-white font-mono tabular-nums focus:border-emerald-500 focus:outline-none"
-              />
+              {calendarSystem === 'jalali' ? (
+                <JalaliDatePicker
+                  value={startDate}
+                  onChange={(val) => {
+                    setStartDate(val);
+                    if (mode === 'add' && !endDate) setEndDate(val);
+                  }}
+                  ariaLabelPrefix="Start"
+                />
+              ) : (
+                <input
+                  id="session-start-date"
+                  type="date"
+                  required
+                  value={startDate}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setStartDate(val);
+                    if (mode === 'add' && !endDate) setEndDate(val);
+                  }}
+                  className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3.5 py-2.5 text-sm text-white font-mono tabular-nums focus:border-emerald-500 focus:outline-none"
+                />
+              )}
             </div>
 
             <div>
@@ -180,7 +199,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                 htmlFor="session-start-time"
                 className="block text-xs font-medium text-slate-400 mb-1.5"
               >
-                Start Time (24h)
+                Entrance Time (24h)
               </label>
               <input
                 id="session-start-time"
@@ -194,22 +213,30 @@ export const SessionModal: React.FC<SessionModalProps> = ({
           </div>
 
           {!isEditingActive ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3">
               <div>
                 <label
-                  htmlFor="session-end-date"
+                  htmlFor={calendarSystem === 'gregorian' ? 'session-end-date' : undefined}
                   className="block text-xs font-medium text-slate-400 mb-1.5"
                 >
-                  End Date
+                  End Date {calendarSystem === 'jalali' ? '(Jalali)' : ''}
                 </label>
-                <input
-                  id="session-end-date"
-                  type="date"
-                  required
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3.5 py-2.5 text-sm text-white font-mono tabular-nums focus:border-emerald-500 focus:outline-none"
-                />
+                {calendarSystem === 'jalali' ? (
+                  <JalaliDatePicker
+                    value={endDate}
+                    onChange={setEndDate}
+                    ariaLabelPrefix="End"
+                  />
+                ) : (
+                  <input
+                    id="session-end-date"
+                    type="date"
+                    required
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3.5 py-2.5 text-sm text-white font-mono tabular-nums focus:border-emerald-500 focus:outline-none"
+                  />
+                )}
               </div>
 
               <div>
@@ -217,7 +244,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   htmlFor="session-end-time"
                   className="block text-xs font-medium text-slate-400 mb-1.5"
                 >
-                  End Time (24h)
+                  Exit Time (24h)
                 </label>
                 <input
                   id="session-end-time"
@@ -246,7 +273,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               id="session-note"
               type="text"
               maxLength={80}
-              placeholder="e.g. Morning shift, evening deployment"
+              placeholder="e.g. Morning shift, evening shift"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"

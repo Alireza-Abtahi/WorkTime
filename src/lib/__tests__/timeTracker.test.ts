@@ -176,3 +176,74 @@ test('persistence round-trip, CSV export, and deduplicated backup restore', () =
   assert.equal(emptyRestore.addedCount, 1);
   assert.equal(emptyRestore.mergedSessions.length, 1);
 });
+
+import {
+  dateKeyToJalali,
+  formatJalaliDateNumeric,
+  getJalaliMonthLength,
+  jalaliToDateKey,
+  toGregorian,
+  toJalali,
+} from '../jalali.ts';
+
+test('Jalali (Solar Hijri) conversion handles leap years and matches Intl Persian calendar', () => {
+  // 1403 is a Jalali leap year (30 days in Esfand), 1404 & 1405 have 29 days in Esfand
+  assert.equal(getJalaliMonthLength(1403, 12), 30);
+  assert.equal(getJalaliMonthLength(1404, 12), 29);
+  assert.equal(getJalaliMonthLength(1405, 12), 29);
+
+  // 2026-12-04 -> 1405-09-13 (13 Azar 1405)
+  const j = toJalali(2026, 12, 4);
+  assert.deepEqual(j, { jy: 1405, jm: 9, jd: 13 });
+  assert.deepEqual(toGregorian(1405, 9, 13), { gy: 2026, gm: 12, gd: 4 });
+  assert.equal(formatJalaliDateNumeric('2026-12-04'), '1405/09/13');
+
+  // Round-trip key check across Nowruz boundary (1 Farvardin 1405 = 2026-03-21)
+  const nowruzKey = jalaliToDateKey(1405, 1, 1);
+  assert.equal(nowruzKey, '2026-03-21');
+  assert.deepEqual(dateKeyToJalali(nowruzKey), { jy: 1405, jm: 1, jd: 1 });
+});
+
+test('Jalali monthly statistics organize sessions by Solar Hijri month boundaries and export Jalali CSV', () => {
+  let sessions: WorkSession[] = [];
+  // 1 Azar 1405 = 2026-11-22 (6h)
+  const azar1 = jalaliToDateKey(1405, 9, 1);
+  // 15 Azar 1405 = 2026-12-06 (4h)
+  const azar15 = jalaliToDateKey(1405, 9, 15);
+  // 1 Dey 1405 = 2026-12-22 (5h) — should NOT count in Azar 1405!
+  const dey1 = jalaliToDateKey(1405, 10, 1);
+
+  const [y1, m1, d1] = azar1.split('-').map(Number);
+  const [y2, m2, d2] = azar15.split('-').map(Number);
+  const [y3, m3, d3] = dey1.split('-').map(Number);
+
+  sessions = addManualSession(sessions, {
+    startTime: localIso(y1, m1, d1, 9, 0),
+    endTime: localIso(y1, m1, d1, 15, 0),
+  }).sessions;
+  sessions = addManualSession(sessions, {
+    startTime: localIso(y2, m2, d2, 10, 0),
+    endTime: localIso(y2, m2, d2, 14, 0),
+  }).sessions;
+  sessions = addManualSession(sessions, {
+    startTime: localIso(y3, m3, d3, 8, 0),
+    endTime: localIso(y3, m3, d3, 13, 0),
+  }).sessions;
+
+  // Azar = index 8 (9th Jalali month)
+  const azarStats = getMonthSummary(sessions, 1405, 8, 'jalali');
+  assert.equal(azarStats.daysWorked, 2);
+  assert.equal(azarStats.totalSessions, 2);
+  assert.equal(azarStats.totalMs, 10 * 3600 * 1000);
+  assert.equal(azarStats.averageMsPerWorkingDay, 5 * 3600 * 1000);
+
+  // Dey = index 9 (10th Jalali month)
+  const deyStats = getMonthSummary(sessions, 1405, 9, 'jalali');
+  assert.equal(deyStats.daysWorked, 1);
+  assert.equal(deyStats.totalMs, 5 * 3600 * 1000);
+
+  const jalaliCsv = exportSessionsToCSV(sessions, 'jalali');
+  assert.ok(jalaliCsv.includes('Start Date (Jalali)'));
+  assert.ok(jalaliCsv.includes('1405/09/01'));
+  assert.ok(jalaliCsv.includes('1405/10/01'));
+});

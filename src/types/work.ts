@@ -1,14 +1,16 @@
+export type CalendarSystem = 'gregorian' | 'jalali';
+
 export interface WorkSession {
   id: string;
   startTime: string; // ISO 8601 string
-  endTime: string | null; // ISO 8601 string, or null when active
+  endTime: string | null; // ISO 8601 string, or null when entrance is waiting for exit
   note?: string;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface DaySummary {
-  dateKey: string; // YYYY-MM-DD (local time)
+  dateKey: string; // YYYY-MM-DD (local Gregorian key)
   sessions: WorkSession[];
   sessionCount: number;
   totalMs: number;
@@ -19,7 +21,7 @@ export interface DaySummary {
 
 export interface MonthSummary {
   year: number;
-  monthIndex: number; // 0-11
+  monthIndex: number; // 0-11 (Gregorian 0=Jan, Jalali 0=Farvardin)
   totalMs: number;
   daysWorked: number;
   totalSessions: number;

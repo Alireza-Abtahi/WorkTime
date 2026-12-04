@@ -1,9 +1,29 @@
-import type { WorkSession } from '../types/work';
+import type { CalendarSystem, WorkSession } from '../types/work';
 
 const LOCAL_STORAGE_KEY = 'workledger_sessions_v1';
+const CALENDAR_SYSTEM_KEY = 'workledger_calendar_system_v1';
 const DB_NAME = 'workledger_offline_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'sessions';
+
+export function loadCalendarSystem(): CalendarSystem {
+  if (typeof window === 'undefined') return 'gregorian';
+  try {
+    const val = window.localStorage.getItem(CALENDAR_SYSTEM_KEY);
+    return val === 'jalali' ? 'jalali' : 'gregorian';
+  } catch {
+    return 'gregorian';
+  }
+}
+
+export function saveCalendarSystem(system: CalendarSystem): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CALENDAR_SYSTEM_KEY, system);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function loadSessionsSync(): WorkSession[] {
   if (typeof window === 'undefined') return [];
