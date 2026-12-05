@@ -44,6 +44,22 @@ export default defineConfig(() => {
               purpose: 'maskable',
             },
           ],
+          shortcuts: [
+            {
+              name: 'Start Work',
+              short_name: 'Start Work',
+              description: 'Save your current entrance time',
+              url: '/?action=start',
+              icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}],
+            },
+            {
+              name: 'End Work',
+              short_name: 'End Work',
+              description: 'Save your current exit time',
+              url: '/?action=end',
+              icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}],
+            },
+          ],
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LogIn, LogOut, Plus, Clock, CalendarDays, Layers } from 'lucide-react';
+import { AlertTriangle, LogIn, LogOut, Plus, Clock, CalendarDays, Layers } from 'lucide-react';
 import type { CalendarSystem, DaySummary, WorkSession } from '../types/work';
 import {
   formatDateLongForCalendar,
@@ -21,6 +21,7 @@ interface DashboardViewProps {
   onStartWork: (note?: string) => void;
   onEndWork: () => void;
   onAddManual: () => void;
+  onCompleteUnclosedSession: (session: WorkSession) => void;
   onEditSession: (session: WorkSession) => void;
   onDeleteSession: (id: string) => void;
   statusMessage: string | null;
@@ -35,12 +36,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onStartWork,
   onEndWork,
   onAddManual,
+  onCompleteUnclosedSession,
   onEditSession,
   onDeleteSession,
   statusMessage,
 }) => {
   const [quickNote, setQuickNote] = useState('');
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const hasOpenEntrance = activeSession !== null;
+  const todayKey = toLocalDateKey(now);
+  const openStartKey = activeSession
+    ? toLocalDateKey(new Date(activeSession.startTime))
+    : null;
+  const hasStalePastEntrance =
+    activeSession !== null && openStartKey !== null && openStartKey < todayKey;
   const completedCount = todaySummary.sessions.filter((s) => s.endTime !== null).length;
 
   const firstEntrance =
@@ -55,6 +64,59 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {hasStalePastEntrance && activeSession && openStartKey && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-amber-500/30 bg-amber-500/[0.08] px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-amber-100">
+                Unclosed entrance from{' '}
+                {formatDateReadableForCalendar(openStartKey, calendarSystem)} (
+                <span className="font-mono tabular-nums">
+                  {formatTime24(activeSession.startTime)}
+                </span>
+                )
+              </p>
+              <p className="text-xs text-amber-200/80 mt-0.5">
+                Set the exit time for that day or discard it before logging today&apos;s shift.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onCompleteUnclosedSession(activeSession)}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300 transition whitespace-nowrap"
+            >
+              Set Exit Time
+            </button>
+            {confirmDiscardOpen ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteSession(activeSession.id);
+                  setConfirmDiscardOpen(false);
+                }}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-500 transition whitespace-nowrap"
+              >
+                Confirm Discard
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDiscardOpen(true)}
+                className="min-h-[44px] px-3 py-2 rounded-xl border border-white/15 text-xs font-medium text-slate-200 hover:bg-white/5 transition whitespace-nowrap"
+              >
+                Discard
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Entrance / Exit Logger */}
         <section

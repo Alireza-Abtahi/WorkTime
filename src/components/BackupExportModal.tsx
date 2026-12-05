@@ -5,7 +5,9 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Printer,
   Smartphone,
+  Target,
   Upload,
   X,
 } from 'lucide-react';
@@ -22,7 +24,10 @@ interface BackupExportModalProps {
   isOpen: boolean;
   sessions: WorkSession[];
   calendarSystem: CalendarSystem;
+  monthlyTargetHours: number;
   onChangeCalendarSystem: (system: CalendarSystem) => void;
+  onChangeMonthlyTargetHours: (hours: number) => void;
+  onOpenMonthlyReport: () => void;
   onClose: () => void;
   onRestoreSessions: (mergedSessions: WorkSession[]) => void;
 }
@@ -31,7 +36,10 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
   isOpen,
   sessions,
   calendarSystem,
+  monthlyTargetHours,
   onChangeCalendarSystem,
+  onChangeMonthlyTargetHours,
+  onOpenMonthlyReport,
   onClose,
   onRestoreSessions,
 }) => {
@@ -188,6 +196,43 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
           </div>
         </div>
 
+        {/* Monthly Target Hours Setting */}
+        <div className="mb-4 rounded-xl border border-white/10 bg-[#0B0E14] p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Target className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <label
+                  htmlFor="monthly-target-hours"
+                  className="text-sm font-semibold text-white block"
+                >
+                  Monthly Target Hours
+                </label>
+                <p className="text-xs text-slate-400">
+                  Set 0 to hide target progress
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <input
+                id="monthly-target-hours"
+                type="number"
+                min={0}
+                max={744}
+                step={1}
+                value={monthlyTargetHours}
+                onChange={(e) => {
+                  const val = Math.max(0, Math.min(744, Number(e.target.value) || 0));
+                  onChangeMonthlyTargetHours(val);
+                }}
+                className="w-20 min-h-[40px] rounded-xl border border-white/10 bg-[#131822] px-3 py-1.5 text-sm font-mono text-white text-right tabular-nums focus:border-emerald-500 focus:outline-none"
+              />
+              <span className="text-xs text-slate-400">hrs</span>
+            </div>
+          </div>
+        </div>
+
         {feedback && (
           <div
             role="status"
@@ -207,6 +252,26 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
         )}
 
         <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenMonthlyReport();
+            }}
+            className="w-full min-h-[56px] flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0B0E14] px-4 py-3 text-left hover:bg-white/[0.04] transition"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Printer className="w-5 h-5 text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">Monthly Report (Print / PDF)</p>
+                <p className="text-xs text-slate-400 truncate">
+                  Clean 1-page printable timesheet for your selected calendar
+                </p>
+              </div>
+            </div>
+            <Printer className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
           <button
             type="button"
             onClick={handleExportCSV}

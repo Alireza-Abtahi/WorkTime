@@ -453,6 +453,33 @@ export function getMonthSummary(
   };
 }
 
+export interface MonthlyTargetProgress {
+  targetMs: number;
+  completedMs: number;
+  remainingMs: number;
+  overtimeMs: number;
+  percent: number;
+  isMet: boolean;
+}
+
+export function computeMonthlyTargetProgress(
+  completedMs: number,
+  targetHours: number
+): MonthlyTargetProgress | null {
+  if (!Number.isFinite(targetHours) || targetHours <= 0) return null;
+  const targetMs = targetHours * 3600000;
+  const safeCompleted = Math.max(0, completedMs);
+  const diff = safeCompleted - targetMs;
+  return {
+    targetMs,
+    completedMs: safeCompleted,
+    remainingMs: diff < 0 ? Math.abs(diff) : 0,
+    overtimeMs: diff > 0 ? diff : 0,
+    percent: Math.min(100, Math.round((safeCompleted / targetMs) * 100)),
+    isMet: diff >= 0,
+  };
+}
+
 export function getAllSessionDaySummaries(
   sessions: WorkSession[]
 ): DaySummary[] {

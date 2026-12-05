@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Printer } from 'lucide-react';
 import type { CalendarSystem, WorkSession } from '../types/work';
 import {
+  computeMonthlyTargetProgress,
   formatDateReadableForCalendar,
   formatDecimalHours,
   formatDurationHM,
@@ -26,12 +27,16 @@ interface StatisticsViewProps {
   sessions: WorkSession[];
   now: Date;
   calendarSystem: CalendarSystem;
+  monthlyTargetHours: number;
+  onOpenMonthlyReport: (year: number, monthIndex: number) => void;
 }
 
 export const StatisticsView: React.FC<StatisticsViewProps> = ({
   sessions,
   now,
   calendarSystem,
+  monthlyTargetHours,
+  onOpenMonthlyReport,
 }) => {
   const [selectedDateKey, setSelectedDateKey] = useState(toLocalDateKey(now));
   const [statsYear, setStatsYear] = useState(() =>
@@ -132,6 +137,11 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
       setStatsMonth((m) => m + 1);
     }
   };
+
+  const targetProgress = useMemo(
+    () => computeMonthlyTargetProgress(monthSummary.totalMs, monthlyTargetHours),
+    [monthSummary.totalMs, monthlyTargetHours]
+  );
 
   return (
     <div className="space-y-6">
@@ -280,7 +290,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
         aria-label="Monthly Statistics"
         className="rounded-2xl bg-[#131822] border border-white/[0.08] p-5 sm:p-6"
       >
-        <div className="flex items-center justify-between gap-3 mb-5">
+        <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
           <div>
             <h2 className="text-lg font-bold text-white">Monthly Statistics</h2>
             <p className="text-xs text-slate-400 mt-0.5">
@@ -288,6 +298,14 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenMonthlyReport(statsYear, statsMonth)}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/5 transition"
+            >
+              <Printer className="w-3.5 h-3.5 text-emerald-400" />
+              <span>PDF Report</span>
+            </button>
             <button
               type="button"
               onClick={prevMonth}
@@ -306,6 +324,31 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             </button>
           </div>
         </div>
+
+        {targetProgress && (
+          <div className="mb-5 rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <div className="flex items-center justify-between gap-2 text-xs mb-2">
+              <span className="text-slate-400">
+                Monthly Target ({monthlyTargetHours}h)
+              </span>
+              <span
+                className={`font-mono font-semibold tabular-nums ${
+                  targetProgress.isMet ? 'text-emerald-400' : 'text-slate-200'
+                }`}
+              >
+                {targetProgress.isMet
+                  ? `+${formatDurationHM(targetProgress.overtimeMs)} ahead (${targetProgress.percent}%)`
+                  : `${formatDurationHM(targetProgress.remainingMs)} remaining (${targetProgress.percent}%)`}
+              </span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
+              <div
+                style={{ width: `${targetProgress.percent}%` }}
+                className="h-full rounded-full bg-emerald-500 transition-all"
+              />
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
           <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">

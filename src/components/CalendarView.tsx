@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { CalendarSystem, WorkSession } from '../types/work';
 import {
+  computeMonthlyTargetProgress,
   formatDateReadableForCalendar,
   formatDecimalHours,
   formatDurationHM,
@@ -23,6 +24,7 @@ interface CalendarViewProps {
   sessions: WorkSession[];
   now: Date;
   calendarSystem: CalendarSystem;
+  monthlyTargetHours: number;
   onChangeCalendarSystem: (system: CalendarSystem) => void;
   onAddSessionForDate: (dateKey: string) => void;
   onEditSession: (session: WorkSession) => void;
@@ -36,6 +38,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   sessions,
   now,
   calendarSystem,
+  monthlyTargetHours,
   onChangeCalendarSystem,
   onAddSessionForDate,
   onEditSession,
@@ -145,6 +148,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setSelectedDateKey(todayKey);
   };
 
+  const targetProgress = useMemo(
+    () => computeMonthlyTargetProgress(monthSummary.totalMs, monthlyTargetHours),
+    [monthSummary.totalMs, monthlyTargetHours]
+  );
+
   const weekdays = calendarSystem === 'jalali' ? JALALI_WEEKDAYS : GREGORIAN_WEEKDAYS;
 
   return (
@@ -154,15 +162,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         aria-label="Monthly Work Calendar"
         className="lg:col-span-7 rounded-2xl bg-[#131822] border border-white/[0.08] p-4 sm:p-6"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-white">
               {formatMonthTitleForCalendar(viewYear, viewMonth, calendarSystem)}
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
               {monthSummary.daysWorked} working{' '}
               {monthSummary.daysWorked === 1 ? 'day' : 'days'} ·{' '}
               {formatDurationHM(monthSummary.totalMs)} total
+              {targetProgress && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <span className={targetProgress.isMet ? 'text-emerald-400' : 'text-slate-300'}>
+                    {targetProgress.isMet
+                      ? `+${formatDurationHM(targetProgress.overtimeMs)} ahead`
+                      : `${formatDurationHM(targetProgress.remainingMs)} to ${monthlyTargetHours}h`}
+                  </span>
+                </>
+              )}
             </p>
           </div>
 
@@ -226,14 +245,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
         {/* Weekday Headers */}
         <div className="grid grid-cols-7 gap-1.5 mb-2">
-          {weekdays.map((wd) => (
-            <div
-              key={wd}
-              className="text-center text-xs font-medium text-slate-500 py-1"
-            >
-              {wd}
-            </div>
-          ))}
+          {weekdays.map((wd) => {
+            const isRestHeader =
+              calendarSystem === 'jalali'
+                ? wd === 'Fri'
+                : wd === 'Sat' || wd === 'Sun';
+            return (
+              <div
+                key={wd}
+                className={`text-center text-xs font-medium py-1 ${
+                  isRestHeader ? 'text-rose-400/75' : 'text-slate-500'
+                }`}
+              >
+                {wd}
+              </div>
+            );
+          })}
         </div>
 
         {/* Month Days */}
@@ -247,6 +274,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             const hasWork = Boolean(dayInfo && dayInfo.sessionCount > 0);
             const isSelected = cell.dateKey === selectedDateKey;
             const isToday = cell.dateKey === todayKey;
+            const colIdx = idx % 7;
+            const isRestDay =
+              calendarSystem === 'jalali'
+                ? colIdx === 6 // Friday
+                : colIdx === 5 || colIdx === 6; // Sat/Sun
 
             return (
               <button
@@ -271,6 +303,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         ? 'font-bold text-emerald-400 underline underline-offset-4'
                         : hasWork
                         ? 'font-semibold text-white'
+                        : isRestDay
+                        ? 'text-rose-400/65'
                         : 'font-normal'
                     }`}
                   >

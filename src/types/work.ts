@@ -42,3 +42,7 @@ export interface RestoreResult {
   skippedDuplicates: number;
   invalidCount: number;
 }
+
+export interface MonthlyTargetConfig {
+  monthlyHours: number; // 0 disables target progress display
+}

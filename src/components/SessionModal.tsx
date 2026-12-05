@@ -11,7 +11,7 @@ import { JalaliDatePicker } from './JalaliDatePicker';
 
 interface SessionModalProps {
   isOpen: boolean;
-  mode: 'add' | 'edit';
+  mode: 'add' | 'edit' | 'complete';
   calendarSystem: CalendarSystem;
   initialDateKey?: string;
   session?: WorkSession | null;
@@ -46,15 +46,20 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     if (!isOpen) return;
     setError(null);
 
-    if (mode === 'edit' && session) {
+    if ((mode === 'edit' || mode === 'complete') && session) {
       const sDate = new Date(session.startTime);
-      setStartDate(toLocalDateKey(sDate));
+      const startKey = toLocalDateKey(sDate);
+      setStartDate(startKey);
       setStartTime(toLocalTimeInputValue(sDate));
 
       if (session.endTime) {
         const eDate = new Date(session.endTime);
         setEndDate(toLocalDateKey(eDate));
         setEndTime(toLocalTimeInputValue(eDate));
+      } else if (mode === 'complete') {
+        setEndDate(startKey);
+        const suggestedHour = Math.min(23, Math.max(17, sDate.getHours() + 8));
+        setEndTime(`${String(suggestedHour).padStart(2, '0')}:00`);
       } else {
         const now = new Date();
         setEndDate(toLocalDateKey(now));
@@ -132,6 +137,8 @@ export const SessionModal: React.FC<SessionModalProps> = ({
             <h2 id="session-modal-title" className="text-lg font-semibold text-white">
               {mode === 'add'
                 ? 'Add Work Session'
+                : mode === 'complete'
+                ? 'Set Forgotten Exit Time'
                 : isEditingActive
                 ? 'Edit Saved Entrance'
                 : 'Edit Work Session'}
@@ -292,7 +299,11 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               type="submit"
               className="flex-1 min-h-[48px] rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 active:scale-[0.98] transition"
             >
-              {mode === 'add' ? 'Add Session' : 'Save Changes'}
+              {mode === 'add'
+                ? 'Add Session'
+                : mode === 'complete'
+                ? 'Complete Shift'
+                : 'Save Changes'}
             </button>
           </div>
         </form>

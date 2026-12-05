@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addManualSession,
+  computeMonthlyTargetProgress,
   createBackupPayload,
   deleteSession,
   endWorkSession,
@@ -246,4 +247,22 @@ test('Jalali monthly statistics organize sessions by Solar Hijri month boundarie
   assert.ok(jalaliCsv.includes('Start Date (Jalali)'));
   assert.ok(jalaliCsv.includes('1405/09/01'));
   assert.ok(jalaliCsv.includes('1405/10/01'));
+});
+
+test('computeMonthlyTargetProgress calculates remaining, overtime, and disabled states', () => {
+  assert.equal(computeMonthlyTargetProgress(100 * 3600000, 0), null);
+
+  const behind = computeMonthlyTargetProgress(120 * 3600000, 160);
+  assert.ok(behind);
+  assert.equal(behind.isMet, false);
+  assert.equal(behind.remainingMs, 40 * 3600000);
+  assert.equal(behind.overtimeMs, 0);
+  assert.equal(behind.percent, 75);
+
+  const ahead = computeMonthlyTargetProgress(172.5 * 3600000, 160);
+  assert.ok(ahead);
+  assert.equal(ahead.isMet, true);
+  assert.equal(ahead.remainingMs, 0);
+  assert.equal(ahead.overtimeMs, 12.5 * 3600000);
+  assert.equal(ahead.percent, 100);
 });

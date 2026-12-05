@@ -2,9 +2,32 @@ import type { CalendarSystem, WorkSession } from '../types/work';
 
 const LOCAL_STORAGE_KEY = 'workledger_sessions_v1';
 const CALENDAR_SYSTEM_KEY = 'workledger_calendar_system_v1';
+const MONTHLY_TARGET_KEY = 'workledger_monthly_target_hours_v1';
 const DB_NAME = 'workledger_offline_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'sessions';
+
+export function loadMonthlyTargetHours(): number {
+  if (typeof window === 'undefined') return 160;
+  try {
+    const raw = window.localStorage.getItem(MONTHLY_TARGET_KEY);
+    if (raw === null) return 160;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : 160;
+  } catch {
+    return 160;
+  }
+}
+
+export function saveMonthlyTargetHours(hours: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const safe = Number.isFinite(hours) && hours >= 0 ? hours : 0;
+    window.localStorage.setItem(MONTHLY_TARGET_KEY, String(safe));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function loadCalendarSystem(): CalendarSystem {
   if (typeof window === 'undefined') return 'gregorian';
