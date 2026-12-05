@@ -20,7 +20,25 @@ This project includes `.github/workflows/build-android-apk.yml` configured for *
    git tag v2.0.0
    git push origin main --tags
    ```
-3. GitHub Actions will build **WorkLedger-v2-Android-APK** (`app-debug.apk`) and automatically attach it to the `v2.0.0` GitHub Release.
+3. GitHub Actions will build **WorkLedger-v2-Android-APK** (`WorkLedger.apk`) with an auto-incrementing `versionCode` and attach it to the GitHub Release when tagged.
+
+### Seamless In-Place Android Updates (Optional Signing Secrets)
+
+To ensure every future APK update installs directly over the previous version without uninstalling (even months apart), add these **Repository Secrets** in GitHub (**Settings → Secrets and variables → Actions**):
+
+1. Generate a keystore once (on PC, Mac, Linux, or Termux):
+   ```bash
+   keytool -genkey -v -keystore workledger-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias workledger
+   base64 -w 0 workledger-release.jks   # on macOS: base64 -i workledger-release.jks
+   ```
+2. Add these 4 GitHub Repository Secrets:
+   - `ANDROID_KEYSTORE_BASE64` — the base64 string from above
+   - `ANDROID_KEYSTORE_PASSWORD` — your keystore password
+   - `ANDROID_KEY_ALIAS` — `workledger`
+   - `ANDROID_KEY_PASSWORD` — your key password
+
+If these secrets are not set, the workflow automatically caches the debug keystore between builds for short-term updates.
+
 
 ## Option 3: Local Development & Android Studio Build
 
