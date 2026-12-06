@@ -170,8 +170,19 @@ jobs:
           }
           EOF
 
+      - name: Check signing secret availability
+        id: signing_check
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "use_debug_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_debug_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Restore cached debug keystore (fallback when no signing secret)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
+        if: steps.signing_check.outputs.use_debug_cache == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
