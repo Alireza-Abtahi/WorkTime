@@ -198,21 +198,36 @@ jobs:
         run: |
           chmod +x gradlew
           mkdir -p build/outputs/apk-final
-          trap 'rm -f /tmp/release-keystore.jks' EXIT
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
-            KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          trap 'rm -f /tmp/release-keystore.jks /tmp/aligned.apk' EXIT
+          ANDROID_SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS=$(ls -d "${ANDROID_SDK_DIR}/build-tools/"* | sort -V | tail -n 1)
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+              echo "Error: ANDROID_KEYSTORE_BASE64 is set, but ANDROID_KEYSTORE_PASSWORD or ANDROID_KEY_ALIAS is missing." >&2
+              exit 1
+            fi
+            export KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > /tmp/release-keystore.jks
-            ./gradlew assembleRelease \
-              -Pandroid.injected.signing.store.file=/tmp/release-keystore.jks \
-              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="$KEY_PASS"
-            APK_PATH=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
-            cp "$APK_PATH" build/outputs/apk-final/WorkLedger.apk
+            ./gradlew assembleRelease
+            UNSIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
+            "$BUILD_TOOLS/zipalign" -f -p 4 "$UNSIGNED_APK" /tmp/aligned.apk
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks /tmp/release-keystore.jks \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --key-pass env:KEY_PASS \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --out build/outputs/apk-final/WorkLedger.apk \
+              /tmp/aligned.apk
           else
             ./gradlew assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk build/outputs/apk-final/WorkLedger.apk
           fi
+
+          "$BUILD_TOOLS/apksigner" verify --verbose build/outputs/apk-final/WorkLedger.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
