@@ -13,6 +13,8 @@ import {
   getMonthSummary,
   getSessionDurationMs,
   getSessionOverlapMs,
+  getWeekStartKey,
+  getWeekSummary,
   pad2,
   toLocalDateKey,
 } from '../lib/timeTracker';
@@ -64,6 +66,52 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
     () => getDaySummary(sessions, selectedDateKey),
     [sessions, selectedDateKey]
   );
+
+  // Week is anchored to the selected day (weeks run Saturday → Friday)
+  const weekStartKey = useMemo(
+    () => getWeekStartKey(selectedDateKey),
+    [selectedDateKey]
+  );
+
+  const weekSummary = useMemo(
+    () => getWeekSummary(sessions, weekStartKey),
+    [sessions, weekStartKey]
+  );
+
+  const prevWeekSummary = useMemo(() => {
+    const [y, m, d] = weekStartKey.split('-').map(Number);
+    const prevStart = toLocalDateKey(new Date(y, m - 1, d - 7));
+    return getWeekSummary(sessions, prevStart);
+  }, [sessions, weekStartKey]);
+
+  const weekDeltaMs = weekSummary.totalMs - prevWeekSummary.totalMs;
+
+  const weekDaysArray = useMemo(() => {
+    const [y, m, d] = weekStartKey.split('-').map(Number);
+    const list: Array<{
+      dateKey: string;
+      dayLabel: string;
+      totalMs: number;
+      hasActive: boolean;
+    }> = [];
+    for (let i = 0; i < 7; i++) {
+      const date = new Date(y, m - 1, d + i);
+      const dateKey = toLocalDateKey(date);
+      const entry = weekSummary.dayMap[dateKey];
+      list.push({
+        dateKey,
+        dayLabel: date.toLocaleDateString('en-US', { weekday: 'short' }),
+        totalMs: entry?.totalMs ?? 0,
+        hasActive: entry?.hasActive ?? false,
+      });
+    }
+    return list;
+  }, [weekStartKey, weekSummary]);
+
+  const maxWeekDayMs = useMemo(() => {
+    const peak = Math.max(...weekDaysArray.map((d) => d.totalMs), 0);
+    return Math.max(peak, 8 * 3600000);
+  }, [weekDaysArray]);
 
   const monthSummary = useMemo(
     () => getMonthSummary(sessions, statsYear, statsMonth, calendarSystem),
@@ -117,6 +165,12 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   const shiftDay = (delta: number) => {
     const [y, m, d] = selectedDateKey.split('-').map(Number);
     const next = new Date(y, m - 1, d + delta);
+    setSelectedDateKey(toLocalDateKey(next));
+  };
+
+  const shiftWeek = (deltaWeeks: number) => {
+    const [y, m, d] = selectedDateKey.split('-').map(Number);
+    const next = new Date(y, m - 1, d + deltaWeeks * 7);
     setSelectedDateKey(toLocalDateKey(next));
   };
 
@@ -283,6 +337,156 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             })}
           </div>
         )}
+      </section>
+
+      {/* Weekly Statistics */}
+      <section
+        aria-label="Weekly Statistics"
+        className="rounded-2xl bg-[#131822] border border-white/[0.08] p-5 sm:p-6"
+      >
+        <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
+          <div>
+            <h2 className="text-lg font-bold text-white">Weekly Statistics</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {formatDateReadableForCalendar(weekSummary.startKey, calendarSystem)} –{' '}
+              {formatDateReadableForCalendar(weekSummary.endKey, calendarSystem)}
+              {' · '}Saturday to Friday
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => shiftWeek(-1)}
+              aria-label="Previous week"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedDateKey(toLocalDateKey(now))}
+              className="min-h-[44px] px-3 py-2 rounded-xl border border-white/10 bg-[#0B0E14] text-xs font-medium text-slate-200 hover:bg-white/5 transition whitespace-nowrap"
+            >
+              This week
+            </button>
+            <button
+              type="button"
+              onClick={() => shiftWeek(1)}
+              aria-label="Next week"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Weekly KPIs */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <p className="text-xs text-slate-400">Total This Week</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-white tabular-nums">
+              {formatDurationHM(weekSummary.totalMs)}
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
+              {formatDecimalHours(weekSummary.totalMs)} hrs
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <p className="text-xs text-slate-400">Days Worked</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-white tabular-nums">
+              {weekSummary.daysWorked}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-400">Out of 7 days</p>
+          </div>
+
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <p className="text-xs text-slate-400">Total Sessions</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-white tabular-nums">
+              {weekSummary.totalSessions}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-400">Recorded shifts</p>
+          </div>
+
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <p className="text-xs text-slate-400">Avg / Working Day</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-400 tabular-nums">
+              {formatDurationHM(weekSummary.averageMsPerWorkingDay)}
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
+              {formatDecimalHours(weekSummary.averageMsPerWorkingDay)} hrs/day
+            </p>
+          </div>
+        </div>
+
+        {/* Week vs Last Week */}
+        <div className="mb-5 rounded-xl bg-[#0B0E14] border border-white/[0.06] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+          <span className="text-xs text-slate-400">vs. last week</span>
+          {prevWeekSummary.totalMs === 0 ? (
+            <span className="text-xs text-slate-500">No data last week</span>
+          ) : (
+            <span
+              className={`font-mono text-sm font-semibold tabular-nums ${
+                weekDeltaMs >= 0 ? 'text-emerald-400' : 'text-rose-400'
+              }`}
+            >
+              {weekDeltaMs >= 0 ? '+' : '−'}
+              {formatDurationHM(Math.abs(weekDeltaMs))} (
+              {formatDurationHM(prevWeekSummary.totalMs)} last week)
+            </span>
+          )}
+        </div>
+
+        {/* 7-day bars (tap a bar to inspect that day above) */}
+        <div>
+          <p className="text-xs text-slate-400 mb-3">
+            Daily distribution this week (tap a bar to inspect the day)
+          </p>
+          <div className="h-28 flex items-end gap-1.5 rounded-xl bg-[#0B0E14] border border-white/[0.06] p-3">
+            {weekDaysArray.map((item) => {
+              const heightPct =
+                item.totalMs > 0
+                  ? Math.max(8, Math.round((item.totalMs / maxWeekDayMs) * 100))
+                  : 0;
+              const isSelected = item.dateKey === selectedDateKey;
+              return (
+                <button
+                  key={item.dateKey}
+                  type="button"
+                  onClick={() => setSelectedDateKey(item.dateKey)}
+                  title={`${formatDateReadableForCalendar(item.dateKey, calendarSystem)}: ${formatDurationHM(item.totalMs)}`}
+                  aria-label={`${formatDateReadableForCalendar(item.dateKey, calendarSystem)}: ${formatDurationHM(item.totalMs)}`}
+                  className="flex-1 h-full flex flex-col justify-end items-center group"
+                >
+                  <span className="font-mono text-[10px] tabular-nums mb-1 text-slate-500">
+                    {item.totalMs > 0
+                      ? `${Math.round((item.totalMs / 3600000 * 10) / 10)}h`
+                      : ''}
+                  </span>
+                  <div
+                    style={{ height: `${heightPct}%` }}
+                    className={`w-full rounded-t-sm transition-colors ${
+                      item.totalMs === 0
+                        ? 'bg-white/[0.04] h-[3px]'
+                        : isSelected
+                        ? 'bg-emerald-400'
+                        : item.hasActive
+                        ? 'bg-amber-400/70 group-hover:bg-amber-400'
+                        : 'bg-emerald-500/65 group-hover:bg-emerald-400'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex justify-between text-[11px] font-mono text-slate-500 mt-1.5 tabular-nums">
+            {weekDaysArray.map((d) => (
+              <span key={d.dateKey} className="flex-1 text-center">
+                {d.dayLabel}
+              </span>
+            ))}
+          </div>
+        </div>
       </section>
 
       {/* Monthly Statistics */}
