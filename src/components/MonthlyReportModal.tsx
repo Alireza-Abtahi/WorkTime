@@ -6,6 +6,7 @@ import {
   formatDateReadableForCalendar,
   formatDecimalHours,
   formatDurationHM,
+  formatMoney,
   formatMonthTitleForCalendar,
   formatTime24,
   getDaySummary,
@@ -25,6 +26,8 @@ interface MonthlyReportModalProps {
   now: Date;
   calendarSystem: CalendarSystem;
   monthlyTargetHours: number;
+  hourlyRate: number;
+  currency: string;
   initialYear?: number;
   initialMonthIndex?: number;
   onClose: () => void;
@@ -36,6 +39,8 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
   now,
   calendarSystem,
   monthlyTargetHours,
+  hourlyRate,
+  currency,
   initialYear,
   initialMonthIndex,
   onClose,
@@ -245,6 +250,56 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
               )}
             </div>
           </div>
+
+          {/* Earnings & Overtime Strip (only when a rate is configured) */}
+          {hourlyRate > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 py-5 border-b border-slate-200">
+              <div>
+                <p className="text-xs text-slate-500">
+                  Est. Earnings ({currency}
+                  {hourlyRate}/hr)
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
+                  {formatMoney(monthSummary.totalMs, hourlyRate, currency)}
+                </p>
+                <p className="font-mono text-xs text-slate-500 tabular-nums">
+                  {formatDecimalHours(monthSummary.totalMs)} billable hrs
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Overtime</p>
+                <p
+                  className={`mt-1 font-mono text-lg font-bold tabular-nums ${
+                    targetProgress && targetProgress.overtimeMs > 0
+                      ? 'text-emerald-600'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {targetProgress && targetProgress.overtimeMs > 0
+                    ? `+${formatDurationHM(targetProgress.overtimeMs)}`
+                    : '—'}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {targetProgress
+                    ? targetProgress.overtimeMs > 0
+                      ? `worth ${formatMoney(targetProgress.overtimeMs, hourlyRate, currency)} extra`
+                      : `Target: ${monthlyTargetHours}h`
+                    : 'No target set'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Overtime Pay</p>
+                <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
+                  {targetProgress && targetProgress.overtimeMs > 0
+                    ? formatMoney(targetProgress.overtimeMs, hourlyRate, currency)
+                    : '—'}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Paid at the same rate
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Daily Breakdown Table */}
           {workedDayRows.length === 0 ? (
