@@ -3,6 +3,8 @@ import type { CalendarSystem, WorkSession } from '../types/work';
 const LOCAL_STORAGE_KEY = 'workledger_sessions_v1';
 const CALENDAR_SYSTEM_KEY = 'workledger_calendar_system_v1';
 const MONTHLY_TARGET_KEY = 'workledger_monthly_target_hours_v1';
+const HOURLY_RATE_KEY = 'workledger_hourly_rate_v1';
+const CURRENCY_KEY = 'workledger_currency_v1';
 const DB_NAME = 'workledger_offline_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'sessions';
@@ -24,6 +26,47 @@ export function saveMonthlyTargetHours(hours: number): void {
   try {
     const safe = Number.isFinite(hours) && hours >= 0 ? hours : 0;
     window.localStorage.setItem(MONTHLY_TARGET_KEY, String(safe));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** Hourly rate in the user's currency. 0 disables earnings display. */
+export function loadHourlyRate(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = window.localStorage.getItem(HOURLY_RATE_KEY);
+    if (raw === null) return 0;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveHourlyRate(rate: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const safe = Number.isFinite(rate) && rate >= 0 ? rate : 0;
+    window.localStorage.setItem(HOURLY_RATE_KEY, String(safe));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadCurrency(): string {
+  if (typeof window === 'undefined') return '$';
+  try {
+    return window.localStorage.getItem(CURRENCY_KEY) || '$';
+  } catch {
+    return '$';
+  }
+}
+
+export function saveCurrency(currency: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CURRENCY_KEY, currency || '$');
   } catch {
     // Ignore storage errors
   }
