@@ -11,6 +11,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import type { CalendarSystem, WorkSession } from '../types/work';
 import {
   createBackupPayload,
@@ -53,7 +55,24 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
 
   const dateStamp = toLocalDateKey(new Date());
 
-  const triggerDownload = (content: string, filename: string, mimeType: string) => {
+  const triggerDownload = async (
+    content: string,
+    filename: string,
+    mimeType: string
+  ): Promise<'native' | 'browser'> => {
+    // Inside the Android APK the WebView has no download manager, so the old
+    // <a download> click silently did nothing. Write the file straight to the
+    // device's public Documents folder instead (accessible on Android 10+).
+    if (Capacitor.isNativePlatform()) {
+      await Filesystem.writeFile({
+        path: filename,
+        data: content,
+        directory: Directory.Documents,
+        encoding: Encoding.UTF8,
+      });
+      return 'native';
+    }
+
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -63,30 +82,49 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+    return 'browser';
   };
 
-  const handleExportCSV = () => {
+  const handleExportCSV = async () => {
     const csv = exportSessionsToCSV(sessions, calendarSystem);
-    triggerDownload(csv, `workledger-history-${dateStamp}.csv`, 'text/csv;charset=utf-8;');
-    setFeedback({
-      type: 'success',
-      message: `Exported ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} to CSV (${
-        calendarSystem === 'jalali' ? 'with Jalali + Gregorian dates' : 'Excel-ready'
-      }).`,
-    });
+    const filename = `workledger-history-${dateStamp}.csv`;
+    try {
+      const mode = await triggerDownload(csv, filename, 'text/csv;charset=utf-8;');
+      setFeedback({
+        type: 'success',
+        message:
+          mode === 'native'
+            ? `Saved ${filename} to your Documents folder.`
+            : `Exported ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} to CSV (${
+                calendarSystem === 'jalali' ? 'with Jalali + Gregorian dates' : 'Excel-ready'
+              }).`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: `Could not save the file: ${err instanceof Error ? err.message : 'unknown error'}`,
+      });
+    }
   };
 
-  const handleBackupJSON = () => {
+  const handleBackupJSON = async () => {
     const payload = createBackupPayload(sessions);
-    triggerDownload(
-      JSON.stringify(payload, null, 2),
-      `workledger-backup-${dateStamp}.json`,
-      'application/json'
-    );
-    setFeedback({
-      type: 'success',
-      message: `Downloaded JSON backup with ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}.`,
-    });
+    const filename = `workledger-backup-${dateStamp}.json`;
+    try {
+      const mode = await triggerDownload(JSON.stringify(payload, null, 2), filename, 'application/json');
+      setFeedback({
+        type: 'success',
+        message:
+          mode === 'native'
+            ? `Saved ${filename} to your Documents folder.`
+            : `Downloaded JSON backup with ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: `Could not save the file: ${err instanceof Error ? err.message : 'unknown error'}`,
+      });
+    }
   };
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
