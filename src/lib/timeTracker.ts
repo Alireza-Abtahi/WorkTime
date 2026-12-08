@@ -165,6 +165,24 @@ export function formatDecimalHours(ms: number): string {
   return (safeMs / 3600000).toFixed(2);
 }
 
+/** Formats a millisecond duration as money: hours × hourlyRate, e.g. "$1,234.50". */
+export function formatMoney(
+  ms: number,
+  hourlyRate: number,
+  currency: string
+): string {
+  if (!Number.isFinite(hourlyRate) || hourlyRate <= 0) return '';
+  const amount = (Math.max(0, ms) / 3600000) * hourlyRate;
+  try {
+    return `${currency}${amount.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  } catch {
+    return `${currency}${amount.toFixed(2)}`;
+  }
+}
+
 export function getSessionDurationMs(session: WorkSession): number {
   if (!session.endTime) return 0;
   const startMs = new Date(session.startTime).getTime();
@@ -445,6 +463,90 @@ export function getMonthSummary(
   return {
     year,
     monthIndex,
+    totalMs,
+    daysWorked,
+    totalSessions: uniqueSessionIds.size,
+    averageMsPerWorkingDay: daysWorked > 0 ? totalMs / daysWorked : 0,
+    dayMap,
+  };
+}
+
+export interface WeekSummary {
+  startKey: string; // date key of the first day of the week (Saturday)
+  endKey: string; // date key of the last day of the week (Friday)
+  totalMs: number;
+  daysWorked: number;
+  totalSessions: number;
+  averageMsPerWorkingDay: number;
+  dayMap: Record<
+    string,
+    { totalMs: number; sessionCount: number; hasActive: boolean }
+  >;
+}
+
+/**
+ * Returns the date key of the Saturday that starts the week containing dateKey.
+ * Weeks run Saturday → Friday (Iranian/Jalali convention).
+ */
+export function getWeekStartKey(dateKey: string): string {
+  const d = parseLocalDateAndTime(dateKey, '00:00');
+  if (!d) return dateKey;
+  const offset = (d.getDay() + 1) % 7; // Sat(6)→0, Sun(0)→1, … Fri(5)→6
+  d.setDate(d.getDate() - offset);
+  return toLocalDateKey(d);
+}
+
+export function getWeekSummary(
+  sessions: WorkSession[],
+  startKey: string
+): WeekSummary {
+  const start = parseLocalDateAndTime(startKey, '00:00');
+  if (!start) {
+    return {
+      startKey,
+      endKey: startKey,
+      totalMs: 0,
+      daysWorked: 0,
+      totalSessions: 0,
+      averageMsPerWorkingDay: 0,
+      dayMap: {},
+    };
+  }
+
+  const dayMap: WeekSummary['dayMap'] = {};
+  const uniqueSessionIds = new Set<string>();
+  let totalMs = 0;
+  let daysWorked = 0;
+  let endKey = startKey;
+
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(
+      start.getFullYear(),
+      start.getMonth(),
+      start.getDate() + i
+    );
+    const dateKey = toLocalDateKey(d);
+    endKey = dateKey;
+    const summary = getDaySummary(sessions, dateKey);
+    if (summary.sessionCount > 0) {
+      dayMap[dateKey] = {
+        totalMs: summary.totalMs,
+        sessionCount: summary.sessionCount,
+        hasActive: summary.hasActive,
+      };
+      totalMs += summary.totalMs;
+      if (summary.totalMs > 0 || summary.sessions.some((s) => s.endTime !== null)) {
+        daysWorked += 1;
+      }
+      for (const s of summary.sessions) {
+        uniqueSessionIds.add(s.id);
+      }
+    }
+  }
+
+  return {
+    startKey,
+    endKey,
     totalMs,
     daysWorked,
     totalSessions: uniqueSessionIds.size,
