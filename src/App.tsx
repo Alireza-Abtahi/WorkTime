@@ -19,11 +19,15 @@ import {
 } from './lib/timeTracker';
 import {
   loadCalendarSystem,
+  loadCurrency,
+  loadHourlyRate,
   loadMonthlyTargetHours,
   loadSessionsFromIDB,
   loadSessionsSync,
   requestPersistentStorage,
   saveCalendarSystem,
+  saveCurrency,
+  saveHourlyRate,
   saveMonthlyTargetHours,
   saveSessionsSync,
   saveSessionsToIDB,
@@ -36,6 +40,7 @@ import { SessionModal } from './components/SessionModal';
 import { BackupExportModal } from './components/BackupExportModal';
 import { MonthlyReportModal } from './components/MonthlyReportModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { buildWidgetPayload, syncWidgets } from './lib/widgetSync';
 
 type TabKey = 'today' | 'calendar' | 'stats' | 'history';
 
@@ -56,6 +61,8 @@ export default function App() {
   const [monthlyTargetHours, setMonthlyTargetHours] = useState<number>(() =>
     loadMonthlyTargetHours()
   );
+  const [hourlyRate, setHourlyRate] = useState<number>(() => loadHourlyRate());
+  const [currency, setCurrency] = useState<string>(() => loadCurrency());
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [now, setNow] = useState<Date>(() => new Date());
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -109,6 +116,21 @@ export default function App() {
     void saveSessionsToIDB(nextSessions);
   }, []);
 
+  // Keep home screen widgets in sync: instantly on data changes (clock
+  // in/out), and at most once a minute for the live clock tick.
+  const widgetSyncRef = useRef({ sig: '', at: 0 });
+  useEffect(() => {
+    const payload = buildWidgetPayload(sessions, now);
+    const sig = `${payload.todayCompletedMs}|${payload.weekCompletedMs}|${payload.activeStartMs}`;
+    const state = widgetSyncRef.current;
+    const changed = sig !== state.sig;
+    const stale = Date.now() - state.at >= 60_000;
+    if (!changed && !stale) return;
+    state.sig = sig;
+    state.at = Date.now();
+    syncWidgets(payload);
+  }, [sessions, now]);
+
   const handleChangeCalendarSystem = useCallback((next: CalendarSystem) => {
     setCalendarSystem(next);
     saveCalendarSystem(next);
@@ -117,6 +139,16 @@ export default function App() {
   const handleChangeMonthlyTargetHours = useCallback((hours: number) => {
     setMonthlyTargetHours(hours);
     saveMonthlyTargetHours(hours);
+  }, []);
+
+  const handleChangeHourlyRate = useCallback((rate: number) => {
+    setHourlyRate(rate);
+    saveHourlyRate(rate);
+  }, []);
+
+  const handleChangeCurrency = useCallback((cur: string) => {
+    setCurrency(cur);
+    saveCurrency(cur);
   }, []);
 
   const flashStatus = useCallback((msg: string) => {
@@ -442,8 +474,12 @@ export default function App() {
           sessions={sessions}
           calendarSystem={calendarSystem}
           monthlyTargetHours={monthlyTargetHours}
+          hourlyRate={hourlyRate}
+          currency={currency}
           onChangeCalendarSystem={handleChangeCalendarSystem}
           onChangeMonthlyTargetHours={handleChangeMonthlyTargetHours}
+          onChangeHourlyRate={handleChangeHourlyRate}
+          onChangeCurrency={handleChangeCurrency}
           onOpenMonthlyReport={() => setReportModal({ isOpen: true })}
           onClose={() => setIsBackupOpen(false)}
           onRestoreSessions={handleRestoreSessions}
@@ -458,6 +494,8 @@ export default function App() {
         now={now}
         calendarSystem={calendarSystem}
         monthlyTargetHours={monthlyTargetHours}
+        hourlyRate={hourlyRate}
+        currency={currency}
         initialYear={reportModal.year}
         initialMonthIndex={reportModal.monthIndex}
         onClose={() => setReportModal({ isOpen: false })}
