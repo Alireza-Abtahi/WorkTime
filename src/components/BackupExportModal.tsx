@@ -4,6 +4,7 @@ import {
   Calendar,
   CheckCircle2,
   Download,
+  DollarSign,
   FileSpreadsheet,
   Printer,
   Smartphone,
@@ -27,8 +28,12 @@ interface BackupExportModalProps {
   sessions: WorkSession[];
   calendarSystem: CalendarSystem;
   monthlyTargetHours: number;
+  hourlyRate: number;
+  currency: string;
   onChangeCalendarSystem: (system: CalendarSystem) => void;
   onChangeMonthlyTargetHours: (hours: number) => void;
+  onChangeHourlyRate: (rate: number) => void;
+  onChangeCurrency: (currency: string) => void;
   onOpenMonthlyReport: () => void;
   onClose: () => void;
   onRestoreSessions: (mergedSessions: WorkSession[]) => void;
@@ -39,8 +44,12 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
   sessions,
   calendarSystem,
   monthlyTargetHours,
+  hourlyRate,
+  currency,
   onChangeCalendarSystem,
   onChangeMonthlyTargetHours,
+  onChangeHourlyRate,
+  onChangeCurrency,
   onOpenMonthlyReport,
   onClose,
   onRestoreSessions,
@@ -267,6 +276,51 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
                 className="w-20 min-h-[40px] rounded-xl border border-white/10 bg-[#131822] px-3 py-1.5 text-sm font-mono text-white text-right tabular-nums focus:border-emerald-500 focus:outline-none"
               />
               <span className="text-xs text-slate-400">hrs</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Hourly Rate / Earnings Setting */}
+        <div className="mb-4 rounded-xl border border-white/10 bg-[#0B0E14] p-4">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <DollarSign className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <label
+                  htmlFor="hourly-rate"
+                  className="text-sm font-semibold text-white block"
+                >
+                  Hourly Rate
+                </label>
+                <p className="text-xs text-slate-400">
+                  Shows earnings in the monthly report · set 0 to hide
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <input
+                id="currency"
+                type="text"
+                aria-label="Currency symbol"
+                value={currency}
+                maxLength={3}
+                onChange={(e) => onChangeCurrency(e.target.value)}
+                className="w-14 min-h-[40px] rounded-xl border border-white/10 bg-[#131822] px-2 py-1.5 text-sm font-mono text-white text-center focus:border-emerald-500 focus:outline-none"
+              />
+              <input
+                id="hourly-rate"
+                type="number"
+                min={0}
+                step={0.5}
+                value={hourlyRate}
+                onChange={(e) => {
+                  const val = Math.max(0, Math.min(1000000, Number(e.target.value) || 0));
+                  onChangeHourlyRate(val);
+                }}
+                className="w-24 min-h-[40px] rounded-xl border border-white/10 bg-[#131822] px-3 py-1.5 text-sm font-mono text-white text-right tabular-nums focus:border-emerald-500 focus:outline-none"
+              />
+              <span className="text-xs text-slate-400">/hr</span>
             </div>
           </div>
         </div>
