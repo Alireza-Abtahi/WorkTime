@@ -121,6 +121,12 @@ jobs:
           with open(manifest_path, 'r', encoding='utf-8') as f:
               manifest = f.read()
 
+          # Live notification (Android 13+ needs the runtime permission)
+          permission = '            <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
+          if 'android.permission.POST_NOTIFICATIONS' not in manifest:
+              idx = manifest.find('<application')
+              manifest = manifest[:idx] + permission + manifest[idx:]
+
           injection = '''            <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
@@ -152,6 +158,9 @@ jobs:
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_controls_info" />
           </receiver>
+          <receiver
+            android:name=".ClockActionReceiver"
+            android:exported="false" />
           </application>'''
           manifest = manifest.replace('</application>', receivers, 1)
           with open(manifest_path, 'w', encoding='utf-8') as f:
