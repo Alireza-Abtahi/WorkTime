@@ -5,7 +5,12 @@ import {
   CheckCircle2,
   Download,
   DollarSign,
+  Eye,
   FileSpreadsheet,
+  Pause,
+  Bell,
+  BarChart3,
+  History,
   Printer,
   Smartphone,
   Target,
@@ -15,6 +20,7 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import type { CalendarSystem, WorkSession } from '../types/work';
+import type { FeatureToggles } from '../lib/storage';
 import {
   createBackupPayload,
   exportSessionsToCSV,
@@ -28,28 +34,75 @@ interface BackupExportModalProps {
   sessions: WorkSession[];
   calendarSystem: CalendarSystem;
   monthlyTargetHours: number;
+  dailyTargetHours: number;
+  weeklyTargetHours: number;
   hourlyRate: number;
   currency: string;
+  features: FeatureToggles;
   onChangeCalendarSystem: (system: CalendarSystem) => void;
   onChangeMonthlyTargetHours: (hours: number) => void;
+  onChangeDailyTargetHours: (hours: number) => void;
+  onChangeWeeklyTargetHours: (hours: number) => void;
   onChangeHourlyRate: (rate: number) => void;
   onChangeCurrency: (currency: string) => void;
+  onChangeFeature: (key: keyof FeatureToggles, value: boolean) => void;
   onOpenMonthlyReport: () => void;
   onClose: () => void;
   onRestoreSessions: (mergedSessions: WorkSession[]) => void;
 }
+
+/** One row of the Features card: icon, label, and an on/off switch. */
+const FeatureToggle: React.FC<{
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}> = ({ icon, title, description, checked, onChange }) => (
+  <div className="flex items-center justify-between gap-3 py-2.5">
+    <div className="flex items-center gap-2.5 min-w-0">
+      <span className="shrink-0">{icon}</span>
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-white">{title}</p>
+        <p className="text-xs text-slate-400">{description}</p>
+      </div>
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={`Toggle ${title}`}
+      onClick={() => onChange(!checked)}
+      className={`shrink-0 relative h-7 w-12 rounded-full transition-colors ${
+        checked ? 'bg-emerald-500' : 'bg-slate-600'
+      }`}
+    >
+      <span
+        className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${
+          checked ? 'left-6' : 'left-1'
+        }`}
+      />
+    </button>
+  </div>
+);
 
 export const BackupExportModal: React.FC<BackupExportModalProps> = ({
   isOpen,
   sessions,
   calendarSystem,
   monthlyTargetHours,
+  dailyTargetHours,
+  weeklyTargetHours,
   hourlyRate,
   currency,
+  features,
   onChangeCalendarSystem,
   onChangeMonthlyTargetHours,
+  onChangeDailyTargetHours,
+  onChangeWeeklyTargetHours,
   onChangeHourlyRate,
   onChangeCurrency,
+  onChangeFeature,
   onOpenMonthlyReport,
   onClose,
   onRestoreSessions,
@@ -63,6 +116,40 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
   if (!isOpen) return null;
 
   const dateStamp = toLocalDateKey(new Date());
+
+  const goalRow = (
+    id: string,
+    label: string,
+    hint: string,
+    value: number,
+    max: number,
+    onChange: (hours: number) => void
+  ) => (
+    <div className="flex items-center justify-between gap-3 py-2">
+      <div className="min-w-0">
+        <label htmlFor={id} className="text-sm font-medium text-white block">
+          {label}
+        </label>
+        <p className="text-xs text-slate-400">{hint}</p>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <input
+          id={id}
+          type="number"
+          min={0}
+          max={max}
+          step={1}
+          value={value}
+          onChange={(e) => {
+            const val = Math.max(0, Math.min(max, Number(e.target.value) || 0));
+            onChange(val);
+          }}
+          className="w-20 min-h-[40px] rounded-xl border border-white/10 bg-[#131822] px-3 py-1.5 text-sm font-mono text-white text-right tabular-nums focus:border-emerald-500 focus:outline-none"
+        />
+        <span className="text-xs text-slate-400">hrs</span>
+      </div>
+    </div>
+  );
 
   const triggerDownload = async (
     content: string,
@@ -243,44 +330,47 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
           </div>
         </div>
 
-        {/* Monthly Target Hours Setting */}
+        {/* Work Goals: daily, weekly and monthly hour targets */}
         <div className="mb-4 rounded-xl border border-white/10 bg-[#0B0E14] p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Target className="w-4 h-4 text-emerald-400 shrink-0" />
-              <div className="min-w-0">
-                <label
-                  htmlFor="monthly-target-hours"
-                  className="text-sm font-semibold text-white block"
-                >
-                  Monthly Target Hours
-                </label>
-                <p className="text-xs text-slate-400">
-                  Set 0 to hide target progress
-                </p>
-              </div>
+          <div className="flex items-center gap-2.5 pb-1">
+            <Target className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold text-white">Work Goals</p>
+              <p className="text-xs text-slate-400">
+                Set 0 to hide a goal · weeks run Saturday to Friday
+              </p>
             </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <input
-                id="monthly-target-hours"
-                type="number"
-                min={0}
-                max={744}
-                step={1}
-                value={monthlyTargetHours}
-                onChange={(e) => {
-                  const val = Math.max(0, Math.min(744, Number(e.target.value) || 0));
-                  onChangeMonthlyTargetHours(val);
-                }}
-                className="w-20 min-h-[40px] rounded-xl border border-white/10 bg-[#131822] px-3 py-1.5 text-sm font-mono text-white text-right tabular-nums focus:border-emerald-500 focus:outline-none"
-              />
-              <span className="text-xs text-slate-400">hrs</span>
-            </div>
+          </div>
+          <div className="mt-1 divide-y divide-white/[0.06]">
+            {goalRow(
+              'daily-target-hours',
+              'Daily Goal',
+              'Shown on the dashboard and in statistics',
+              dailyTargetHours,
+              24,
+              onChangeDailyTargetHours
+            )}
+            {goalRow(
+              'weekly-target-hours',
+              'Weekly Goal',
+              'Saturday to Friday, shown in weekly statistics',
+              weeklyTargetHours,
+              168,
+              onChangeWeeklyTargetHours
+            )}
+            {goalRow(
+              'monthly-target-hours',
+              'Monthly Target',
+              'Drives the monthly progress bar and report',
+              monthlyTargetHours,
+              744,
+              onChangeMonthlyTargetHours
+            )}
           </div>
         </div>
 
         {/* Hourly Rate / Earnings Setting */}
+        {features.earnings && (
         <div className="mb-4 rounded-xl border border-white/10 bg-[#0B0E14] p-4">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -322,6 +412,64 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
               />
               <span className="text-xs text-slate-400">/hr</span>
             </div>
+          </div>
+        </div>
+        )}
+
+        {/* Features — hide anything you don't use */}
+        <div className="mb-4 rounded-xl border border-white/10 bg-[#0B0E14] p-4">
+          <div className="flex items-center gap-2.5 pb-1">
+            <Eye className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold text-white">Features</p>
+              <p className="text-xs text-slate-400">
+                Turn off anything you don&apos;t want to see
+              </p>
+            </div>
+          </div>
+          <div className="mt-1 divide-y divide-white/[0.06]">
+            <FeatureToggle
+              icon={<BarChart3 className="w-4 h-4 text-slate-400" />}
+              title="Weekly statistics"
+              description="The weekly section on the Statistics page"
+              checked={features.weeklyStats}
+              onChange={(v) => onChangeFeature('weeklyStats', v)}
+            />
+            <FeatureToggle
+              icon={<DollarSign className="w-4 h-4 text-slate-400" />}
+              title="Earnings & overtime"
+              description="Hourly rate setting and money in the report"
+              checked={features.earnings}
+              onChange={(v) => onChangeFeature('earnings', v)}
+            />
+            <FeatureToggle
+              icon={<Pause className="w-4 h-4 text-slate-400" />}
+              title="Break button"
+              description="TAKE BREAK on the dashboard"
+              checked={features.breakButton}
+              onChange={(v) => onChangeFeature('breakButton', v)}
+            />
+            <FeatureToggle
+              icon={<Bell className="w-4 h-4 text-slate-400" />}
+              title="Live notification"
+              description="Running timer in the notification shade"
+              checked={features.liveNotification}
+              onChange={(v) => onChangeFeature('liveNotification', v)}
+            />
+            <FeatureToggle
+              icon={<Calendar className="w-4 h-4 text-slate-400" />}
+              title="Calendar tab"
+              description="Hide the Calendar tab from the navigation"
+              checked={features.calendarTab}
+              onChange={(v) => onChangeFeature('calendarTab', v)}
+            />
+            <FeatureToggle
+              icon={<History className="w-4 h-4 text-slate-400" />}
+              title="History tab"
+              description="Hide the History tab from the navigation"
+              checked={features.historyTab}
+              onChange={(v) => onChangeFeature('historyTab', v)}
+            />
           </div>
         </div>
 
