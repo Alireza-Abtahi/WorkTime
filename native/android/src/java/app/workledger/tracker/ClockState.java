@@ -218,8 +218,8 @@ final class ClockState {
         long applied = data.optLong("appliedCommandId", 0);
         if (applied < lastCommandId(c)) return;
 
-        setActiveStart(data.optLong("activeStartMs", 0));
-        setPausedFrom(data.optLong("pausedFromMs", 0));
+        setActiveStart(c, data.optLong("activeStartMs", 0));
+        setPausedFrom(c, data.optLong("pausedFromMs", 0));
 
         SharedPreferences p = prefs(c);
         if (p.getLong(K_EXTRA_CMD_ID, 0) <= applied) {
