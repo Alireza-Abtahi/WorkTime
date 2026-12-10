@@ -582,6 +582,12 @@ export function computeMonthlyTargetProgress(
   };
 }
 
+/**
+ * Goal progress for any target (daily, weekly or monthly hours).
+ * Returns null when the target is 0 / unset, which hides the display.
+ */
+export const computeTargetProgress = computeMonthlyTargetProgress;
+
 export function getAllSessionDaySummaries(
   sessions: WorkSession[]
 ): DaySummary[] {
