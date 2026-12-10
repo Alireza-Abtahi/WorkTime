@@ -3,29 +3,180 @@ import type { CalendarSystem, WorkSession } from '../types/work';
 const LOCAL_STORAGE_KEY = 'workledger_sessions_v1';
 const CALENDAR_SYSTEM_KEY = 'workledger_calendar_system_v1';
 const MONTHLY_TARGET_KEY = 'workledger_monthly_target_hours_v1';
+const DAILY_TARGET_KEY = 'workledger_daily_target_hours_v1';
+const WEEKLY_TARGET_KEY = 'workledger_weekly_target_hours_v1';
 const HOURLY_RATE_KEY = 'workledger_hourly_rate_v1';
 const CURRENCY_KEY = 'workledger_currency_v1';
+const PAUSED_FROM_KEY = 'workledger_paused_from_v1';
+const FEATURES_KEY = 'workledger_features_v1';
+const APPLIED_COMMAND_ID_KEY = 'workledger_applied_command_id_v1';
+const NOTIFICATION_ASKED_KEY = 'workledger_notification_asked_v1';
 const DB_NAME = 'workledger_offline_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'sessions';
 
-export function loadMonthlyTargetHours(): number {
-  if (typeof window === 'undefined') return 160;
+/** Reads a non-negative hour count, falling back to `fallback` when unset/bad. */
+function loadHours(key: string, fallback: number): number {
+  if (typeof window === 'undefined') return fallback;
   try {
-    const raw = window.localStorage.getItem(MONTHLY_TARGET_KEY);
-    if (raw === null) return 160;
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return fallback;
     const n = Number(raw);
-    return Number.isFinite(n) && n >= 0 ? n : 160;
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
   } catch {
-    return 160;
+    return fallback;
   }
 }
 
-export function saveMonthlyTargetHours(hours: number): void {
+function saveHours(key: string, hours: number): void {
   if (typeof window === 'undefined') return;
   try {
     const safe = Number.isFinite(hours) && hours >= 0 ? hours : 0;
-    window.localStorage.setItem(MONTHLY_TARGET_KEY, String(safe));
+    window.localStorage.setItem(key, String(safe));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadMonthlyTargetHours(): number {
+  return loadHours(MONTHLY_TARGET_KEY, 160);
+}
+
+export function saveMonthlyTargetHours(hours: number): void {
+  saveHours(MONTHLY_TARGET_KEY, hours);
+}
+
+/** Daily goal in hours. 0 hides the goal display. */
+export function loadDailyTargetHours(): number {
+  return loadHours(DAILY_TARGET_KEY, 0);
+}
+
+export function saveDailyTargetHours(hours: number): void {
+  saveHours(DAILY_TARGET_KEY, hours);
+}
+
+/** Weekly goal in hours (Saturday → Friday). 0 hides the goal display. */
+export function loadWeeklyTargetHours(): number {
+  return loadHours(WEEKLY_TARGET_KEY, 0);
+}
+
+export function saveWeeklyTargetHours(hours: number): void {
+  saveHours(WEEKLY_TARGET_KEY, hours);
+}
+
+/**
+ * Epoch ms of the moment the current break started, or 0 when not on a break.
+ * A break is stored natively too, so the widget can show it while the app is closed.
+ */
+export function loadPausedFrom(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = window.localStorage.getItem(PAUSED_FROM_KEY);
+    if (!raw) return 0;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function savePausedFrom(ms: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (ms > 0) window.localStorage.setItem(PAUSED_FROM_KEY, String(ms));
+    else window.localStorage.removeItem(PAUSED_FROM_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** Which optional features the user wants to see. Everything defaults to on. */
+export interface FeatureToggles {
+  weeklyStats: boolean;
+  earnings: boolean;
+  breakButton: boolean;
+  liveNotification: boolean;
+  calendarTab: boolean;
+  historyTab: boolean;
+}
+
+export const DEFAULT_FEATURES: FeatureToggles = {
+  weeklyStats: true,
+  earnings: true,
+  breakButton: true,
+  liveNotification: true,
+  calendarTab: true,
+  historyTab: true,
+};
+
+export function loadFeatureToggles(): FeatureToggles {
+  if (typeof window === 'undefined') return { ...DEFAULT_FEATURES };
+  try {
+    const raw = window.localStorage.getItem(FEATURES_KEY);
+    if (!raw) return { ...DEFAULT_FEATURES };
+    const parsed = JSON.parse(raw) as Partial<FeatureToggles>;
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_FEATURES };
+    return { ...DEFAULT_FEATURES, ...parsed };
+  } catch {
+    return { ...DEFAULT_FEATURES };
+  }
+}
+
+export function saveFeatureToggles(features: FeatureToggles): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(FEATURES_KEY, JSON.stringify(features));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Highest native clock command the web app has already applied.
+ *
+ * Persisted next to the sessions it changed, so a crash between the two writes
+ * cannot make the app replay a command and double count a shift.
+ */
+export function loadAppliedCommandId(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = window.localStorage.getItem(APPLIED_COMMAND_ID_KEY);
+    if (!raw) return 0;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveAppliedCommandId(id: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const safe = Number.isFinite(id) && id > 0 ? Math.floor(id) : 0;
+    window.localStorage.setItem(APPLIED_COMMAND_ID_KEY, String(safe));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Whether the Android notification permission has already been asked for.
+ * The prompt is shown once, so declining it never turns into a nag on every
+ * app launch.
+ */
+export function hasAskedNotificationPermission(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(NOTIFICATION_ASKED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markNotificationPermissionAsked(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(NOTIFICATION_ASKED_KEY, '1');
   } catch {
     // Ignore storage errors
   }
