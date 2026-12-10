@@ -5,13 +5,15 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.widget.RemoteViews;
-import org.json.JSONObject;
 
 /**
  * Home screen widget showing today's and this week's working hours plus
  * the current clock-in status. Tapping it opens WorkLedger.
+ *
+ * The numbers come from {@link ClockState}, which merges the last stats
+ * payload pushed by the web app with anything completed natively while the
+ * app was closed, and keeps a running shift ticking live.
  */
 public class StatsWidgetProvider extends AppWidgetProvider {
     @Override
@@ -24,46 +26,31 @@ public class StatsWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) {
             appWidgetManager.updateAppWidget(id, views);
         }
+        // The launcher refreshes widgets after a reboot, which is also the
+        // moment the live notification needs to come back.
+        NotificationHelper.update(context);
     }
 
     private RemoteViews buildViews(Context context) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_stats);
 
-        long todayMs = 0;
-        long weekMs = 0;
-        String statusText = "Open WorkLedger once";
+        long now = System.currentTimeMillis();
+        long[] totals = ClockState.totals(context, now);
 
-        SharedPreferences prefs =
-            context.getSharedPreferences("workledger_widget", Context.MODE_PRIVATE);
-        String raw = prefs.getString("payload", null);
-        if (raw != null) {
-            try {
-                JSONObject data = new JSONObject(raw);
-                long activeStartMs = data.optLong("activeStartMs", 0);
-                long todayStartMs = data.optLong("todayStartMs", 0);
-                long weekStartMs = data.optLong("weekStartMs", 0);
-                todayMs = data.optLong("todayCompletedMs", 0);
-                weekMs = data.optLong("weekCompletedMs", 0);
+        views.setTextViewText(R.id.widget_today, formatDuration(totals[0]));
+        views.setTextViewText(R.id.widget_week, formatDuration(totals[1]));
+        views.setTextViewText(
+            R.id.widget_status,
+            ClockState.statusText(context, now, "Open WorkLedger once")
+        );
 
-                // Keep counting a running session live, even between app pushes
-                if (activeStartMs > 0) {
-                    long now = System.currentTimeMillis();
-                    todayMs += Math.max(0, now - Math.max(activeStartMs, todayStartMs));
-                    weekMs += Math.max(0, now - Math.max(activeStartMs, weekStartMs));
-                }
-
-                boolean active = !data.isNull("activeStartLabel");
-                statusText = active
-                    ? "Working since " + data.optString("activeStartLabel")
-                    : "Not working";
-            } catch (Exception ignored) {
-                // Corrupt payload — show the fallback status
-            }
+        String goals = ClockState.goalText(context, now);
+        if (goals.isEmpty()) {
+            views.setViewVisibility(R.id.widget_goal, android.view.View.GONE);
+        } else {
+            views.setViewVisibility(R.id.widget_goal, android.view.View.VISIBLE);
+            views.setTextViewText(R.id.widget_goal, goals);
         }
-
-        views.setTextViewText(R.id.widget_today, formatDuration(todayMs));
-        views.setTextViewText(R.id.widget_week, formatDuration(weekMs));
-        views.setTextViewText(R.id.widget_status, statusText);
 
         Intent open = new Intent(context, MainActivity.class);
         PendingIntent pi = PendingIntent.getActivity(
