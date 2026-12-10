@@ -1,24 +1,40 @@
 package app.workledger.tracker;
 
+import android.Manifest;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import org.json.JSONArray;
 
 /**
- * Receives the latest WorkLedger stats from the web app and pushes them
- * to the home screen widgets (stats + start/end controls).
+ * Bridge between the web app and the native clock layer.
+ *
+ * The web app pushes stats (<code>refresh</code>) and pulls back the clock
+ * actions that were pressed on the widget / notification while it was closed
+ * (<code>pullCommands</code>). It also owns the live notification switch and
+ * the Android 13+ notification permission prompt.
  */
-@CapacitorPlugin(name = "WidgetBridge")
+@CapacitorPlugin(
+    name = "WidgetBridge",
+    permissions = {
+        @Permission(
+            strings = { Manifest.permission.POST_NOTIFICATIONS },
+            alias = "notifications"
+        )
+    }
+)
 public class WidgetBridgePlugin extends Plugin {
-    private static final String PREFS_NAME = "workledger_widget";
-    private static final String KEY_PAYLOAD = "payload";
 
     @PluginMethod
     public void refresh(PluginCall call) {
@@ -34,16 +50,101 @@ public class WidgetBridgePlugin extends Plugin {
             return;
         }
 
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit().putString(KEY_PAYLOAD, data.toString()).apply();
-
-        AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        pushUpdate(context, manager, StatsWidgetProvider.class);
-        pushUpdate(context, manager, ControlsWidgetProvider.class);
+        synchronized (ClockState.LOCK) {
+            ClockState.applyPayload(context, data);
+        }
+        pushWidgets(context);
+        NotificationHelper.update(context);
         call.resolve();
     }
 
-    private void pushUpdate(Context context, AppWidgetManager manager, Class<?> provider) {
+    @PluginMethod
+    public void pullCommands(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("No context available");
+            return;
+        }
+
+        JSONArray commands;
+        long lastCommandId;
+        synchronized (ClockState.LOCK) {
+            commands = ClockState.commands(context);
+            lastCommandId = ClockState.lastCommandId(context);
+        }
+
+        JSObject result = new JSObject();
+        result.put("commands", commands);
+        result.put("lastCommandId", lastCommandId);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setNotificationEnabled(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("No context available");
+            return;
+        }
+
+        Boolean enabled = call.getBoolean("enabled", true);
+        ClockState.setNotificationEnabled(context, enabled == null || enabled);
+        NotificationHelper.update(context);
+        call.resolve();
+    }
+
+    /** Asks for the Android 13+ notification permission and reports the result. */
+    @PluginMethod
+    public void ensureNotificationPermission(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("No context available");
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT < 33) {
+            resolveGranted(call);
+            return;
+        }
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            == PackageManager.PERMISSION_GRANTED) {
+            resolveGranted(call);
+            return;
+        }
+
+        PermissionState state = getPermissionState("notifications");
+        if (state == PermissionState.GRANTED) {
+            resolveGranted(call);
+            return;
+        }
+
+        requestPermissionForAlias("notifications", call, "notificationsPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void notificationsPermissionCallback(PluginCall call) {
+        Context context = getContext();
+        if (context != null) {
+            NotificationHelper.update(context);
+        }
+        resolveGranted(call);
+    }
+
+    private void resolveGranted(PluginCall call) {
+        Context context = getContext();
+        JSObject result = new JSObject();
+        result.put("granted", context != null && NotificationHelper.canPost(context));
+        call.resolve(result);
+    }
+
+    /** Redraws both home screen widgets from the current native clock state. */
+    static void pushWidgets(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        pushUpdate(context, manager, StatsWidgetProvider.class);
+        pushUpdate(context, manager, ControlsWidgetProvider.class);
+    }
+
+    private static void pushUpdate(Context context, AppWidgetManager manager, Class<?> provider) {
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, provider));
         if (ids == null || ids.length == 0) {
             return;
