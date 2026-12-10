@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Printer } from 'lucide-react';
 import type { CalendarSystem, WorkSession } from '../types/work';
 import {
   computeMonthlyTargetProgress,
+  computeTargetProgress,
   formatDateReadableForCalendar,
   formatDecimalHours,
   formatDurationHM,
@@ -25,11 +26,48 @@ import {
 } from '../lib/jalali';
 import { JalaliDatePicker } from './JalaliDatePicker';
 
+/** Shared progress bar for daily, weekly and monthly hour goals. */
+const GoalBar: React.FC<{
+  title: string;
+  targetHours: number;
+  progress: ReturnType<typeof computeTargetProgress>;
+}> = ({ title, targetHours, progress }) => {
+  if (!progress) return null;
+  return (
+    <div className="mb-5 rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+      <div className="flex items-center justify-between gap-2 text-xs mb-2">
+        <span className="text-slate-400">
+          {title} ({targetHours}h)
+        </span>
+        <span
+          className={`font-mono font-semibold tabular-nums ${
+            progress.isMet ? 'text-emerald-400' : 'text-slate-200'
+          }`}
+        >
+          {progress.isMet
+            ? `+${formatDurationHM(progress.overtimeMs)} ahead (${progress.percent}%)`
+            : `${formatDurationHM(progress.remainingMs)} remaining (${progress.percent}%)`}
+        </span>
+      </div>
+      <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
+        <div
+          style={{ width: `${progress.percent}%` }}
+          className="h-full rounded-full bg-emerald-500 transition-all"
+        />
+      </div>
+    </div>
+  );
+};
+
 interface StatisticsViewProps {
   sessions: WorkSession[];
   now: Date;
   calendarSystem: CalendarSystem;
   monthlyTargetHours: number;
+  dailyTargetHours: number;
+  weeklyTargetHours: number;
+  /** When false the whole weekly section is hidden. */
+  showWeekly: boolean;
   onOpenMonthlyReport: (year: number, monthIndex: number) => void;
 }
 
@@ -38,6 +76,9 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   now,
   calendarSystem,
   monthlyTargetHours,
+  dailyTargetHours,
+  weeklyTargetHours,
+  showWeekly,
   onOpenMonthlyReport,
 }) => {
   const [selectedDateKey, setSelectedDateKey] = useState(toLocalDateKey(now));
@@ -197,6 +238,16 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
     [monthSummary.totalMs, monthlyTargetHours]
   );
 
+  const dayGoal = useMemo(
+    () => computeTargetProgress(daySummary.totalMs, dailyTargetHours),
+    [daySummary.totalMs, dailyTargetHours]
+  );
+
+  const weekGoal = useMemo(
+    () => computeTargetProgress(weekSummary.totalMs, weeklyTargetHours),
+    [weekSummary.totalMs, weeklyTargetHours]
+  );
+
   return (
     <div className="space-y-6">
       {/* Daily Statistics */}
@@ -271,6 +322,9 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
           </div>
         </div>
 
+        {/* Daily Goal Progress */}
+        <GoalBar title="Daily Goal" targetHours={dailyTargetHours} progress={dayGoal} />
+
         {/* 24-hour Day Timeline */}
         <div className="mb-5">
           <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 mb-1.5 tabular-nums">
@@ -340,6 +394,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
       </section>
 
       {/* Weekly Statistics */}
+      {showWeekly && (
       <section
         aria-label="Weekly Statistics"
         className="rounded-2xl bg-[#131822] border border-white/[0.08] p-5 sm:p-6"
@@ -419,6 +474,9 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
           </div>
         </div>
 
+        {/* Weekly Goal Progress */}
+        <GoalBar title="Weekly Goal" targetHours={weeklyTargetHours} progress={weekGoal} />
+
         {/* Week vs Last Week */}
         <div className="mb-5 rounded-xl bg-[#0B0E14] border border-white/[0.06] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
           <span className="text-xs text-slate-400">vs. last week</span>
@@ -488,6 +546,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* Monthly Statistics */}
       <section
@@ -529,30 +588,11 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
           </div>
         </div>
 
-        {targetProgress && (
-          <div className="mb-5 rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
-            <div className="flex items-center justify-between gap-2 text-xs mb-2">
-              <span className="text-slate-400">
-                Monthly Target ({monthlyTargetHours}h)
-              </span>
-              <span
-                className={`font-mono font-semibold tabular-nums ${
-                  targetProgress.isMet ? 'text-emerald-400' : 'text-slate-200'
-                }`}
-              >
-                {targetProgress.isMet
-                  ? `+${formatDurationHM(targetProgress.overtimeMs)} ahead (${targetProgress.percent}%)`
-                  : `${formatDurationHM(targetProgress.remainingMs)} remaining (${targetProgress.percent}%)`}
-              </span>
-            </div>
-            <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
-              <div
-                style={{ width: `${targetProgress.percent}%` }}
-                className="h-full rounded-full bg-emerald-500 transition-all"
-              />
-            </div>
-          </div>
-        )}
+        <GoalBar
+          title="Monthly Target"
+          targetHours={monthlyTargetHours}
+          progress={targetProgress}
+        />
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
           <div className="rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
