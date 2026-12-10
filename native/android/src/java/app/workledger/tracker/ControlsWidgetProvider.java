@@ -5,15 +5,16 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
-import android.net.Uri;
 import android.widget.RemoteViews;
-import org.json.JSONObject;
 
 /**
- * Home screen widget with START / END buttons. It reuses the same
- * workledger://start and workledger://end deep links as the app shortcuts,
- * so MainActivity handles both identically.
+ * Home screen widget with START / END buttons.
+ *
+ * The buttons talk straight to {@link ClockActionReceiver}: the clock action
+ * is recorded natively and the widget redraws itself right away. The app is
+ * never launched, so the user's home screen stays where it is; the web app
+ * picks the action up the next time it opens. Only the status line opens
+ * WorkLedger.
  */
 public class ControlsWidgetProvider extends AppWidgetProvider {
     @Override
@@ -31,45 +32,37 @@ public class ControlsWidgetProvider extends AppWidgetProvider {
     private RemoteViews buildViews(Context context) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_controls);
 
-        boolean active = false;
-        String statusText = "Ready to clock in";
+        long now = System.currentTimeMillis();
+        boolean working = ClockState.isWorking(context);
+        boolean onBreak = !working && ClockState.pausedFrom(context) > 0;
+        boolean idle = !working && !onBreak;
 
-        SharedPreferences prefs =
-            context.getSharedPreferences("workledger_widget", Context.MODE_PRIVATE);
-        String raw = prefs.getString("payload", null);
-        if (raw != null) {
-            try {
-                JSONObject data = new JSONObject(raw);
-                active = !data.isNull("activeStartLabel");
-                statusText = active
-                    ? "Working since " + data.optString("activeStartLabel")
-                    : "Ready to clock in";
-            } catch (Exception ignored) {
-                // Corrupt payload — keep the default status
-            }
-        }
+        views.setTextViewText(
+            R.id.widget_controls_status,
+            ClockState.statusText(context, now, "Ready to clock in")
+        );
 
-        views.setTextViewText(R.id.widget_controls_status, statusText);
-        // Dim the button that is already active
+        // START doubles as RESUME while a break is running.
+        views.setTextViewText(R.id.widget_btn_start, onBreak ? "RESUME" : "START");
         views.setTextColor(
             R.id.widget_btn_start,
-            active ? 0xFF64748B : 0xFF052E16
+            working ? 0xFF64748B : 0xFF052E16
         );
         views.setTextColor(
             R.id.widget_btn_end,
-            active ? 0xFFF1F5F9 : 0xFF64748B
+            idle ? 0xFF64748B : 0xFFF1F5F9
         );
 
         views.setOnClickPendingIntent(
             R.id.widget_btn_start,
-            actionIntent(context, "start", 1)
+            actionIntent(context, ClockActionReceiver.ACTION_START, 1)
         );
         views.setOnClickPendingIntent(
             R.id.widget_btn_end,
-            actionIntent(context, "end", 2)
+            actionIntent(context, ClockActionReceiver.ACTION_END, 2)
         );
 
-        // Tap the status line to open the app
+        // Tap the status line to open WorkLedger
         Intent open = new Intent(context, MainActivity.class);
         PendingIntent openPi = PendingIntent.getActivity(
             context,
@@ -82,9 +75,9 @@ public class ControlsWidgetProvider extends AppWidgetProvider {
     }
 
     private PendingIntent actionIntent(Context context, String action, int requestCode) {
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("workledger://" + action));
-        intent.setClass(context, MainActivity.class);
-        return PendingIntent.getActivity(
+        Intent intent = new Intent(context, ClockActionReceiver.class);
+        intent.setAction(action);
+        return PendingIntent.getBroadcast(
             context,
             requestCode,
             intent,
