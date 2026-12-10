@@ -18,19 +18,32 @@ import {
   updateSession,
 } from './lib/timeTracker';
 import {
+  hasAskedNotificationPermission,
+  loadAppliedCommandId,
   loadCalendarSystem,
   loadCurrency,
+  loadDailyTargetHours,
+  loadFeatureToggles,
   loadHourlyRate,
   loadMonthlyTargetHours,
+  loadPausedFrom,
   loadSessionsFromIDB,
   loadSessionsSync,
+  loadWeeklyTargetHours,
+  markNotificationPermissionAsked,
   requestPersistentStorage,
+  saveAppliedCommandId,
   saveCalendarSystem,
   saveCurrency,
+  saveDailyTargetHours,
+  saveFeatureToggles,
   saveHourlyRate,
   saveMonthlyTargetHours,
+  savePausedFrom,
   saveSessionsSync,
   saveSessionsToIDB,
+  saveWeeklyTargetHours,
+  type FeatureToggles,
 } from './lib/storage';
 import { DashboardView } from './components/DashboardView';
 import { CalendarView } from './components/CalendarView';
@@ -40,7 +53,14 @@ import { SessionModal } from './components/SessionModal';
 import { BackupExportModal } from './components/BackupExportModal';
 import { MonthlyReportModal } from './components/MonthlyReportModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { buildWidgetPayload, syncWidgets } from './lib/widgetSync';
+import {
+  WidgetBridge,
+  applyClockCommand,
+  buildWidgetPayload,
+  isNative,
+  pullClockCommands,
+  syncWidgets,
+} from './lib/widgetSync';
 
 type TabKey = 'today' | 'calendar' | 'stats' | 'history';
 
@@ -63,6 +83,21 @@ export default function App() {
   );
   const [hourlyRate, setHourlyRate] = useState<number>(() => loadHourlyRate());
   const [currency, setCurrency] = useState<string>(() => loadCurrency());
+  const [dailyTargetHours, setDailyTargetHours] = useState<number>(() =>
+    loadDailyTargetHours()
+  );
+  const [weeklyTargetHours, setWeeklyTargetHours] = useState<number>(() =>
+    loadWeeklyTargetHours()
+  );
+  const [features, setFeatures] = useState<FeatureToggles>(() => loadFeatureToggles());
+  const [pausedFrom, setPausedFrom] = useState<number>(() => loadPausedFrom());
+  const pausedFromRef = useRef<number>(pausedFrom);
+  const [appliedCommandId, setAppliedCommandId] = useState<number>(() =>
+    loadAppliedCommandId()
+  );
+  const appliedCommandIdRef = useRef<number>(appliedCommandId);
+  appliedCommandIdRef.current = appliedCommandId;
+  const drainLockRef = useRef(false);
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [now, setNow] = useState<Date>(() => new Date());
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -83,14 +118,6 @@ export default function App() {
     year?: number;
     monthIndex?: number;
   }>({ isOpen: false });
-
-  // Update displayed 24h clock without running a per-second stopwatch
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      setNow(new Date());
-    }, 15000);
-    return () => window.clearInterval(interval);
-  }, []);
 
   // Reconcile IndexedDB on startup & request persistent local storage
   useEffect(() => {
@@ -116,12 +143,95 @@ export default function App() {
     void saveSessionsToIDB(nextSessions);
   }, []);
 
+  // A break only exists while no session is open — reconcile if they disagree.
+  useEffect(() => {
+    if (pausedFromRef.current > 0 && getActiveSession(sessions)) {
+      pausedFromRef.current = 0;
+      setPausedFrom(0);
+      savePausedFrom(0);
+    }
+  }, [sessions]);
+
+  const pushWidgetPayload = useCallback(
+    (list: WorkSession[], at: Date, pauseMs: number, appliedId: number) => {
+      syncWidgets(
+        buildWidgetPayload(list, at, {
+          pausedFromMs: pauseMs,
+          appliedCommandId: appliedId,
+          dailyTargetHours,
+          weeklyTargetHours,
+        })
+      );
+    },
+    [dailyTargetHours, weeklyTargetHours]
+  );
+
+  /**
+   * Picks up clock actions pressed on the widget / notification while the app
+   * was closed. Native keeps the queue until it sees a payload with a matching
+   * appliedCommandId, and every command is idempotent, so replaying is safe.
+   */
+  const drainClockCommands = useCallback(async () => {
+    if (drainLockRef.current) return;
+    drainLockRef.current = true;
+    try {
+      const snap = await pullClockCommands();
+      if (!snap) return;
+      const cmds = Array.isArray(snap.commands) ? snap.commands : [];
+      const lastId = Number(snap.lastCommandId) || 0;
+
+      let next = sessionsRef.current;
+      let nextPaused = pausedFromRef.current;
+      let nextApplied = appliedCommandIdRef.current;
+      for (const cmd of cmds) {
+        if (!cmd || typeof cmd.id !== 'number' || cmd.id <= nextApplied) continue;
+        const applied = applyClockCommand(next, nextPaused, cmd);
+        next = applied.sessions;
+        nextPaused = applied.pausedFromMs;
+        nextApplied = Math.max(nextApplied, cmd.id);
+      }
+      nextApplied = Math.max(nextApplied, lastId);
+
+      const sessionsChanged = next !== sessionsRef.current;
+      const pausedChanged = nextPaused !== pausedFromRef.current;
+
+      if (sessionsChanged) commitSessions(next);
+      // Written right after the sessions it belongs to — both are synchronous
+      // localStorage calls, so a restart can never replay an applied command.
+      saveAppliedCommandId(nextApplied);
+      if (pausedChanged) {
+        pausedFromRef.current = nextPaused;
+        setPausedFrom(nextPaused);
+        savePausedFrom(nextPaused);
+      }
+      appliedCommandIdRef.current = nextApplied;
+      if (nextApplied !== appliedCommandId) setAppliedCommandId(nextApplied);
+
+      pushWidgetPayload(next, new Date(), nextPaused, nextApplied);
+    } finally {
+      drainLockRef.current = false;
+    }
+  }, [appliedCommandId, commitSessions, pushWidgetPayload]);
+
   // Keep home screen widgets in sync: instantly on data changes (clock
   // in/out), and at most once a minute for the live clock tick.
   const widgetSyncRef = useRef({ sig: '', at: 0 });
   useEffect(() => {
-    const payload = buildWidgetPayload(sessions, now);
-    const sig = `${payload.todayCompletedMs}|${payload.weekCompletedMs}|${payload.activeStartMs}`;
+    const payload = buildWidgetPayload(sessions, now, {
+      pausedFromMs: pausedFrom,
+      appliedCommandId,
+      dailyTargetHours,
+      weeklyTargetHours,
+    });
+    const sig = [
+      payload.todayCompletedMs,
+      payload.weekCompletedMs,
+      payload.activeStartMs,
+      payload.pausedFromMs,
+      payload.appliedCommandId,
+      payload.dailyTargetMs,
+      payload.weeklyTargetMs,
+    ].join('|');
     const state = widgetSyncRef.current;
     const changed = sig !== state.sig;
     const stale = Date.now() - state.at >= 60_000;
@@ -129,7 +239,45 @@ export default function App() {
     state.sig = sig;
     state.at = Date.now();
     syncWidgets(payload);
-  }, [sessions, now]);
+  }, [sessions, now, pausedFrom, appliedCommandId, dailyTargetHours, weeklyTargetHours]);
+
+  // Tick the clock, and drain widget commands while the app is in the foreground.
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setNow(new Date());
+      if (isNative()) void drainClockCommands();
+    }, 15000);
+    return () => window.clearInterval(interval);
+  }, [drainClockCommands]);
+
+  // Drain as soon as the app opens or comes back to the foreground.
+  useEffect(() => {
+    if (!isNative()) return;
+    void drainClockCommands();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void drainClockCommands();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', onVisible);
+    };
+  }, [drainClockCommands]);
+
+  // Live notification: keep native in sync and ask for the Android 13+
+  // permission exactly once (declining must not nag on every launch).
+  const notificationEnabled = features.liveNotification;
+  useEffect(() => {
+    if (!isNative()) return;
+    WidgetBridge.setNotificationEnabled({ enabled: notificationEnabled }).catch(
+      () => undefined
+    );
+    if (notificationEnabled && !hasAskedNotificationPermission()) {
+      markNotificationPermissionAsked();
+      WidgetBridge.ensureNotificationPermission().catch(() => undefined);
+    }
+  }, [notificationEnabled]);
 
   const handleChangeCalendarSystem = useCallback((next: CalendarSystem) => {
     setCalendarSystem(next);
@@ -151,6 +299,24 @@ export default function App() {
     saveCurrency(cur);
   }, []);
 
+  const handleChangeDailyTargetHours = useCallback((hours: number) => {
+    setDailyTargetHours(hours);
+    saveDailyTargetHours(hours);
+  }, []);
+
+  const handleChangeWeeklyTargetHours = useCallback((hours: number) => {
+    setWeeklyTargetHours(hours);
+    saveWeeklyTargetHours(hours);
+  }, []);
+
+  const handleChangeFeature = useCallback((key: keyof FeatureToggles, value: boolean) => {
+    setFeatures((prev) => {
+      const next = { ...prev, [key]: value };
+      saveFeatureToggles(next);
+      return next;
+    });
+  }, []);
+
   const flashStatus = useCallback((msg: string) => {
     setStatusMessage(msg);
   }, []);
@@ -160,6 +326,45 @@ export default function App() {
     const t = window.setTimeout(() => setStatusMessage(null), 4000);
     return () => window.clearTimeout(t);
   }, [statusMessage]);
+
+  const clearBreak = useCallback(() => {
+    pausedFromRef.current = 0;
+    setPausedFrom(0);
+    savePausedFrom(0);
+  }, []);
+
+  // Pause: close the open session at the break time so totals stop counting.
+  const handlePauseWork = useCallback(() => {
+    const stamp = new Date();
+    const res = endWorkSession(sessionsRef.current, stamp);
+    if (res.error) {
+      flashStatus(res.error);
+      return;
+    }
+    commitSessions(res.sessions);
+    const ms = stamp.getTime();
+    pausedFromRef.current = ms;
+    setPausedFrom(ms);
+    savePausedFrom(ms);
+    flashStatus('On break — your time is paused.');
+  }, [commitSessions, flashStatus]);
+
+  // Resume: the break becomes a gap, and a fresh session starts now.
+  const handleResumeWork = useCallback(() => {
+    const res = startWorkSession(sessionsRef.current, new Date());
+    if (res.error) {
+      flashStatus(res.error);
+      return;
+    }
+    commitSessions(res.sessions);
+    clearBreak();
+    flashStatus('Welcome back — time is running again.');
+  }, [clearBreak, commitSessions, flashStatus]);
+
+  const handleFinishBreak = useCallback(() => {
+    clearBreak();
+    flashStatus('Break ended.');
+  }, [clearBreak, flashStatus]);
 
   const executeShortcutAction = useCallback(
     (action: string | null | undefined) => {
@@ -311,7 +516,7 @@ export default function App() {
     commitSessions(merged);
   };
 
-  const navItems: Array<{
+  const allNavItems: Array<{
     key: TabKey;
     label: string;
     mobileLabel: string;
@@ -322,6 +527,17 @@ export default function App() {
     { key: 'stats', label: 'Statistics', mobileLabel: 'Stats', icon: BarChart3 },
     { key: 'history', label: 'History', mobileLabel: 'History', icon: History },
   ];
+  const navItems = allNavItems.filter((item) => {
+    if (item.key === 'calendar') return features.calendarTab;
+    if (item.key === 'history') return features.historyTab;
+    return true;
+  });
+
+  // Never leave the user stranded on a tab they just hid.
+  const visibleTabKeys = navItems.map((item) => item.key).join(',');
+  useEffect(() => {
+    if (!visibleTabKeys.split(',').includes(activeTab)) setActiveTab('today');
+  }, [visibleTabKeys, activeTab]);
 
   return (
     <>
@@ -385,8 +601,14 @@ export default function App() {
               onChangeCalendarSystem={handleChangeCalendarSystem}
               todaySummary={todaySummary}
               activeSession={activeSession}
+              pausedFrom={pausedFrom}
+              dailyTargetHours={dailyTargetHours}
+              showBreakButton={features.breakButton}
               onStartWork={handleStartWork}
               onEndWork={handleEndWork}
+              onPauseWork={handlePauseWork}
+              onResumeWork={handleResumeWork}
+              onFinishBreak={handleFinishBreak}
               onAddManual={() => handleOpenAddModal(todayKey)}
               onCompleteUnclosedSession={handleOpenCompleteModal}
               onEditSession={handleOpenEditModal}
@@ -414,6 +636,9 @@ export default function App() {
               now={now}
               calendarSystem={calendarSystem}
               monthlyTargetHours={monthlyTargetHours}
+              dailyTargetHours={dailyTargetHours}
+              weeklyTargetHours={weeklyTargetHours}
+              showWeekly={features.weeklyStats}
               onOpenMonthlyReport={(year, monthIndex) =>
                 setReportModal({ isOpen: true, year, monthIndex })
               }
@@ -436,6 +661,7 @@ export default function App() {
         <nav
           aria-label="Mobile Navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-[#0B0E14]/95 backdrop-blur-md border-t border-white/[0.08] grid grid-cols-4 items-center"
+          style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -474,12 +700,18 @@ export default function App() {
           sessions={sessions}
           calendarSystem={calendarSystem}
           monthlyTargetHours={monthlyTargetHours}
+          dailyTargetHours={dailyTargetHours}
+          weeklyTargetHours={weeklyTargetHours}
           hourlyRate={hourlyRate}
           currency={currency}
+          features={features}
           onChangeCalendarSystem={handleChangeCalendarSystem}
           onChangeMonthlyTargetHours={handleChangeMonthlyTargetHours}
+          onChangeDailyTargetHours={handleChangeDailyTargetHours}
+          onChangeWeeklyTargetHours={handleChangeWeeklyTargetHours}
           onChangeHourlyRate={handleChangeHourlyRate}
           onChangeCurrency={handleChangeCurrency}
+          onChangeFeature={handleChangeFeature}
           onOpenMonthlyReport={() => setReportModal({ isOpen: true })}
           onClose={() => setIsBackupOpen(false)}
           onRestoreSessions={handleRestoreSessions}
@@ -494,7 +726,7 @@ export default function App() {
         now={now}
         calendarSystem={calendarSystem}
         monthlyTargetHours={monthlyTargetHours}
-        hourlyRate={hourlyRate}
+        hourlyRate={features.earnings ? hourlyRate : 0}
         currency={currency}
         initialYear={reportModal.year}
         initialMonthIndex={reportModal.monthIndex}
