@@ -84,4 +84,15 @@
             android:textSize="18sp"
             android:fontFamily="monospace" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_goal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text=""
+        android:textColor="#94A3B8"
+        android:textSize="10sp"
+        android:gravity="center"
+        android:visibility="gone" />
 </LinearLayout>
