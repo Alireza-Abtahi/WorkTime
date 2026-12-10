@@ -68,7 +68,7 @@ final class NotificationHelper {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("WorkLedger · " + status)
             .setContentText(summary)
-            .setStyle(Notification.BigTextStyle().bigText(bigText))
+            .setStyle(new Notification.BigTextStyle().bigText(bigText))
             .setContentIntent(openAppIntent(context))
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
