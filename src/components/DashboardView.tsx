@@ -1,7 +1,19 @@
 import React, { useState } from 'react';
-import { AlertTriangle, LogIn, LogOut, Plus, Clock, CalendarDays, Layers } from 'lucide-react';
+import {
+  AlertTriangle,
+  Coffee,
+  LogIn,
+  LogOut,
+  Pause,
+  Play,
+  Plus,
+  Clock,
+  CalendarDays,
+  Layers,
+} from 'lucide-react';
 import type { CalendarSystem, DaySummary, WorkSession } from '../types/work';
 import {
+  computeTargetProgress,
   formatDateLongForCalendar,
   formatDateReadableForCalendar,
   formatDecimalHours,
@@ -18,8 +30,16 @@ interface DashboardViewProps {
   onChangeCalendarSystem: (system: CalendarSystem) => void;
   todaySummary: DaySummary;
   activeSession: WorkSession | null;
+  /** Epoch ms of the current break, or 0 when not on a break. */
+  pausedFrom: number;
+  /** Daily goal in hours, 0 hides the goal bar. */
+  dailyTargetHours: number;
+  showBreakButton: boolean;
   onStartWork: (note?: string) => void;
   onEndWork: () => void;
+  onPauseWork: () => void;
+  onResumeWork: () => void;
+  onFinishBreak: () => void;
   onAddManual: () => void;
   onCompleteUnclosedSession: (session: WorkSession) => void;
   onEditSession: (session: WorkSession) => void;
@@ -33,8 +53,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onChangeCalendarSystem,
   todaySummary,
   activeSession,
+  pausedFrom,
+  dailyTargetHours,
+  showBreakButton,
   onStartWork,
   onEndWork,
+  onPauseWork,
+  onResumeWork,
+  onFinishBreak,
   onAddManual,
   onCompleteUnclosedSession,
   onEditSession,
@@ -44,6 +70,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [quickNote, setQuickNote] = useState('');
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const hasOpenEntrance = activeSession !== null;
+  const isOnBreak = pausedFrom > 0 && !hasOpenEntrance;
+  const isWorking = hasOpenEntrance && !isOnBreak;
   const todayKey = toLocalDateKey(now);
   const openStartKey = activeSession
     ? toLocalDateKey(new Date(activeSession.startTime))
@@ -51,6 +79,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const hasStalePastEntrance =
     activeSession !== null && openStartKey !== null && openStartKey < todayKey;
   const completedCount = todaySummary.sessions.filter((s) => s.endTime !== null).length;
+
+  // While a shift is open the total is still climbing, so the goal counts it.
+  const liveTodayMs =
+    hasOpenEntrance && activeSession
+      ? todaySummary.totalMs +
+        Math.max(0, now.getTime() - new Date(activeSession.startTime).getTime())
+      : todaySummary.totalMs;
+  const dayGoal = computeTargetProgress(liveTodayMs, dailyTargetHours);
 
   const firstEntrance =
     todaySummary.sessions.length > 0
@@ -137,11 +173,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <span
                   aria-hidden="true"
                   className={`h-2.5 w-2.5 rounded-full ${
-                    hasOpenEntrance ? 'bg-emerald-400' : 'bg-slate-600'
+                    isOnBreak
+                      ? 'bg-amber-400'
+                      : hasOpenEntrance
+                      ? 'bg-emerald-400'
+                      : 'bg-slate-600'
                   }`}
                 />
-                <span className={hasOpenEntrance ? 'text-emerald-400' : 'text-slate-400'}>
-                  {hasOpenEntrance ? 'Entrance saved' : 'No open shift'}
+                <span
+                  className={
+                    isOnBreak
+                      ? 'text-amber-400'
+                      : hasOpenEntrance
+                      ? 'text-emerald-400'
+                      : 'text-slate-400'
+                  }
+                >
+                  {isOnBreak
+                    ? 'On break'
+                    : hasOpenEntrance
+                    ? 'Entrance saved'
+                    : 'No open shift'}
                 </span>
               </div>
 
@@ -179,16 +231,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {/* Saved Entrance Panel (Static timestamp — nothing runs in background) */}
           <div
             className={`mt-5 rounded-xl border p-4 ${
-              hasOpenEntrance
+              isOnBreak
+                ? 'border-amber-500/30 bg-amber-500/[0.07]'
+                : hasOpenEntrance
                 ? 'border-emerald-500/30 bg-emerald-500/[0.07]'
                 : 'border-white/[0.06] bg-[#0B0E14]'
             }`}
           >
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs font-medium text-slate-400">
-                {hasOpenEntrance ? 'Saved Entrance Time' : 'Shift Status'}
+                {isOnBreak
+                  ? 'Break Started'
+                  : hasOpenEntrance
+                  ? 'Saved Entrance Time'
+                  : 'Shift Status'}
               </span>
-              {hasOpenEntrance && activeSession && (
+              {isOnBreak && (
+                <span className="text-xs font-mono text-amber-300 tabular-nums">
+                  {formatTime24(new Date(pausedFrom))}
+                </span>
+              )}
+              {!isOnBreak && hasOpenEntrance && activeSession && (
                 <span className="text-xs font-mono text-emerald-300 tabular-nums">
                   {toLocalDateKey(new Date(activeSession.startTime)) === toLocalDateKey(now)
                     ? 'Today'
@@ -200,7 +263,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               )}
             </div>
 
-            {hasOpenEntrance && activeSession ? (
+            {isOnBreak ? (
+              <>
+                <p className="mt-1.5 font-mono text-3xl sm:text-4xl font-bold text-amber-400 tabular-nums">
+                  {formatTime24(new Date(pausedFrom))}
+                </p>
+                <p className="mt-1.5 text-xs text-slate-300">
+                  Time is paused — the clock stopped at break time. Press BACK TO WORK when you
+                  return, or FINISH DAY to close out.
+                </p>
+              </>
+            ) : hasOpenEntrance && activeSession ? (
               <>
                 <p className="mt-1.5 font-mono text-3xl sm:text-4xl font-bold text-emerald-400 tabular-nums">
                   {formatTime24(activeSession.startTime)}
@@ -221,7 +294,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
           </div>
 
-          {!hasOpenEntrance && (
+          {!hasOpenEntrance && !isOnBreak && (
             <div className="mt-4">
               <label htmlFor="quick-shift-note" className="sr-only">
                 Optional note for next session
@@ -238,54 +311,102 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           )}
 
-          {/* Two Large Primary Action Buttons */}
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              disabled={hasOpenEntrance}
-              onClick={handleStart}
-              className={`min-h-[68px] w-full rounded-2xl px-4 py-3 flex flex-col items-center justify-center transition active:scale-[0.98] ${
-                hasOpenEntrance
-                  ? 'bg-slate-800/70 text-slate-500 border border-white/[0.06] cursor-not-allowed'
-                  : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-              }`}
-            >
-              <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
-                <LogIn className="w-5 h-5 shrink-0" />
-                <span>START WORK</span>
-              </span>
-              <span
-                className={`text-[11px] font-medium mt-0.5 ${
-                  hasOpenEntrance ? 'text-slate-500' : 'text-slate-900/80'
-                }`}
+          {/* Primary Action Buttons — context aware: idle / working / on break */}
+          {isOnBreak ? (
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={onResumeWork}
+                className="min-h-[68px] w-full rounded-2xl px-4 py-3 flex flex-col items-center justify-center transition active:scale-[0.98] bg-emerald-500 text-slate-950 hover:bg-emerald-400"
               >
-                Save entrance time
-              </span>
-            </button>
+                <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
+                  <Play className="w-5 h-5 shrink-0" />
+                  <span>BACK TO WORK</span>
+                </span>
+                <span className="text-[11px] font-medium mt-0.5 text-slate-900/80">
+                  Resume the clock
+                </span>
+              </button>
 
-            <button
-              type="button"
-              disabled={!hasOpenEntrance}
-              onClick={onEndWork}
-              className={`min-h-[68px] w-full rounded-2xl px-4 py-3 flex flex-col items-center justify-center transition active:scale-[0.98] ${
-                !hasOpenEntrance
-                  ? 'bg-slate-800/70 text-slate-500 border border-white/[0.06] cursor-not-allowed'
-                  : 'bg-rose-600 text-white hover:bg-rose-500'
-              }`}
-            >
-              <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
-                <LogOut className="w-5 h-5 shrink-0" />
-                <span>END WORK</span>
-              </span>
-              <span
-                className={`text-[11px] font-medium mt-0.5 ${
-                  !hasOpenEntrance ? 'text-slate-500' : 'text-rose-100'
+              <button
+                type="button"
+                onClick={onFinishBreak}
+                className="min-h-[68px] w-full rounded-2xl px-4 py-3 flex flex-col items-center justify-center transition active:scale-[0.98] border border-white/15 bg-[#0B0E14] text-slate-200 hover:bg-white/5"
+              >
+                <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
+                  <Coffee className="w-5 h-5 shrink-0" />
+                  <span>FINISH DAY</span>
+                </span>
+                <span className="text-[11px] font-medium mt-0.5 text-slate-400">
+                  Stop for today
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {isWorking && showBreakButton ? (
+                <button
+                  type="button"
+                  onClick={onPauseWork}
+                  className="min-h-[68px] w-full rounded-2xl px-4 py-3 flex flex-col items-center justify-center transition active:scale-[0.98] border border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
+                >
+                  <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
+                    <Pause className="w-5 h-5 shrink-0" />
+                    <span>TAKE BREAK</span>
+                  </span>
+                  <span className="text-[11px] font-medium mt-0.5 text-amber-200/80">
+                    Pause the clock
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={hasOpenEntrance}
+                  onClick={handleStart}
+                  className={`min-h-[68px] w-full rounded-2xl px-4 py-3 flex flex-col items-center justify-center transition active:scale-[0.98] ${
+                    hasOpenEntrance
+                      ? 'bg-slate-800/70 text-slate-500 border border-white/[0.06] cursor-not-allowed'
+                      : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
+                    <LogIn className="w-5 h-5 shrink-0" />
+                    <span>START WORK</span>
+                  </span>
+                  <span
+                    className={`text-[11px] font-medium mt-0.5 ${
+                      hasOpenEntrance ? 'text-slate-500' : 'text-slate-900/80'
+                    }`}
+                  >
+                    Save entrance time
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={!hasOpenEntrance}
+                onClick={onEndWork}
+                className={`min-h-[68px] w-full rounded-2xl px-4 py-3 flex flex-col items-center justify-center transition active:scale-[0.98] ${
+                  !hasOpenEntrance
+                    ? 'bg-slate-800/70 text-slate-500 border border-white/[0.06] cursor-not-allowed'
+                    : 'bg-rose-600 text-white hover:bg-rose-500'
                 }`}
               >
-                Save exit time
-              </span>
-            </button>
-          </div>
+                <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
+                  <LogOut className="w-5 h-5 shrink-0" />
+                  <span>END WORK</span>
+                </span>
+                <span
+                  className={`text-[11px] font-medium mt-0.5 ${
+                    !hasOpenEntrance ? 'text-slate-500' : 'text-rose-100'
+                  }`}
+                >
+                  Save exit time
+                </span>
+              </button>
+            </div>
+          )}
 
           {statusMessage && (
             <p role="status" className="mt-3 text-xs text-emerald-300 font-medium">
@@ -349,6 +470,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <p className="mt-0.5 text-xs text-slate-400">24-hour local time</p>
             </div>
           </div>
+
+          {/* Daily Goal Progress */}
+          {dayGoal && (
+            <div className="rounded-2xl bg-[#131822] border border-white/[0.08] p-4">
+              <div className="flex items-center justify-between gap-2 text-xs mb-2">
+                <span className="text-slate-400">
+                  Daily Goal ({dailyTargetHours}h)
+                </span>
+                <span
+                  className={`font-mono font-semibold tabular-nums ${
+                    dayGoal.isMet ? 'text-emerald-400' : 'text-slate-200'
+                  }`}
+                >
+                  {dayGoal.isMet
+                    ? `+${formatDurationHM(dayGoal.overtimeMs)} ahead (${dayGoal.percent}%)`
+                    : `${formatDurationHM(dayGoal.remainingMs)} remaining (${dayGoal.percent}%)`}
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                <div
+                  style={{ width: `${dayGoal.percent}%` }}
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                />
+              </div>
+            </div>
+          )}
 
           {/* Today's Sessions Card */}
           <div className="rounded-2xl bg-[#131822] border border-white/[0.08] overflow-hidden">
