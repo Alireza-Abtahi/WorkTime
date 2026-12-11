@@ -165,21 +165,17 @@ export function formatDecimalHours(ms: number): string {
   return (safeMs / 3600000).toFixed(2);
 }
 
-/** Formats a millisecond duration as money: hours × hourlyRate, e.g. "$1,234.50". */
-export function formatMoney(
-  ms: number,
-  hourlyRate: number,
-  currency: string
-): string {
-  if (!Number.isFinite(hourlyRate) || hourlyRate <= 0) return '';
-  const amount = (Math.max(0, ms) / 3600000) * hourlyRate;
+/** Formats an amount of money, e.g. "$1,234.50". */
+export function formatCurrency(amount: number, currency: string): string {
+  if (!Number.isFinite(amount)) return '';
+  const safe = Math.max(0, amount);
   try {
-    return `${currency}${amount.toLocaleString('en-US', {
+    return `${currency}${safe.toLocaleString('en-US', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
   } catch {
-    return `${currency}${amount.toFixed(2)}`;
+    return `${currency}${safe.toFixed(2)}`;
   }
 }
 
