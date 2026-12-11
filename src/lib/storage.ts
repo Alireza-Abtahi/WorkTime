@@ -5,8 +5,8 @@ const CALENDAR_SYSTEM_KEY = 'workledger_calendar_system_v1';
 const MONTHLY_TARGET_KEY = 'workledger_monthly_target_hours_v1';
 const DAILY_TARGET_KEY = 'workledger_daily_target_hours_v1';
 const WEEKLY_TARGET_KEY = 'workledger_weekly_target_hours_v1';
-const HOURLY_RATE_KEY = 'workledger_hourly_rate_v1';
 const CURRENCY_KEY = 'workledger_currency_v1';
+const MONTHLY_INCOME_KEY = 'workledger_monthly_income_v1';
 const PAUSED_FROM_KEY = 'workledger_paused_from_v1';
 const FEATURES_KEY = 'workledger_features_v1';
 const APPLIED_COMMAND_ID_KEY = 'workledger_applied_command_id_v1';
@@ -182,24 +182,43 @@ export function markNotificationPermissionAsked(): void {
   }
 }
 
-/** Hourly rate in the user's currency. 0 disables earnings display. */
-export function loadHourlyRate(): number {
-  if (typeof window === 'undefined') return 0;
+/**
+ * Stable key for one month of income, e.g. `gregorian:2026-12`. The calendar
+ * system is part of the key because a Jalali month and a Gregorian month are
+ * not the same stretch of days.
+ */
+export function monthIncomeKey(
+  system: CalendarSystem,
+  year: number,
+  monthIndex: number
+): string {
+  const mm = String(monthIndex + 1).padStart(2, '0');
+  return `${system}:${year}-${mm}`;
+}
+
+/** Every income the user has entered, keyed by {@link monthIncomeKey}. */
+export function loadMonthlyIncomes(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(HOURLY_RATE_KEY);
-    if (raw === null) return 0;
-    const n = Number(raw);
-    return Number.isFinite(n) && n >= 0 ? n : 0;
+    const raw = window.localStorage.getItem(MONTHLY_INCOME_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      const n = Number(value);
+      if (Number.isFinite(n) && n > 0) out[key] = n;
+    }
+    return out;
   } catch {
-    return 0;
+    return {};
   }
 }
 
-export function saveHourlyRate(rate: number): void {
+export function saveMonthlyIncomes(map: Record<string, number>): void {
   if (typeof window === 'undefined') return;
   try {
-    const safe = Number.isFinite(rate) && rate >= 0 ? rate : 0;
-    window.localStorage.setItem(HOURLY_RATE_KEY, String(safe));
+    window.localStorage.setItem(MONTHLY_INCOME_KEY, JSON.stringify(map));
   } catch {
     // Ignore storage errors
   }
