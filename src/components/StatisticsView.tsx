@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Printer } from 'lucide-react';
+import { ChevronLeft, ChevronRight, DollarSign, Printer } from 'lucide-react';
 import type { CalendarSystem, WorkSession } from '../types/work';
+import { monthIncomeKey } from '../lib/storage';
 import {
   computeMonthlyTargetProgress,
   computeTargetProgress,
   formatDateReadableForCalendar,
   formatDecimalHours,
   formatDurationHM,
+  formatCurrency,
   formatMonthTitleForCalendar,
   formatTime24,
   getDayRangeMs,
@@ -25,6 +27,7 @@ import {
   jalaliToDateKey,
 } from '../lib/jalali';
 import { JalaliDatePicker } from './JalaliDatePicker';
+import { MoneyInput } from './MoneyInput';
 
 /** Shared progress bar for daily, weekly and monthly hour goals. */
 const GoalBar: React.FC<{
@@ -68,6 +71,12 @@ interface StatisticsViewProps {
   weeklyTargetHours: number;
   /** When false the whole weekly section is hidden. */
   showWeekly: boolean;
+  /** When false the income block is hidden. */
+  showIncome: boolean;
+  currency: string;
+  incomes: Record<string, number>;
+  onChangeCurrency: (currency: string) => void;
+  onChangeIncome: (key: string, amount: number) => void;
   onOpenMonthlyReport: (year: number, monthIndex: number) => void;
 }
 
@@ -79,6 +88,11 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   dailyTargetHours,
   weeklyTargetHours,
   showWeekly,
+  showIncome,
+  currency,
+  incomes,
+  onChangeCurrency,
+  onChangeIncome,
   onOpenMonthlyReport,
 }) => {
   const [selectedDateKey, setSelectedDateKey] = useState(toLocalDateKey(now));
@@ -237,6 +251,16 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
     () => computeMonthlyTargetProgress(monthSummary.totalMs, monthlyTargetHours),
     [monthSummary.totalMs, monthlyTargetHours]
   );
+
+  const monthTitle = formatMonthTitleForCalendar(statsYear, statsMonth, calendarSystem);
+  const incomeKey = monthIncomeKey(calendarSystem, statsYear, statsMonth);
+  const incomeAmount = incomes[incomeKey] ?? 0;
+  const monthWorkedMs = monthSummary.totalMs;
+  // Real hourly rate = what was actually paid ÷ hours actually worked.
+  const realRate =
+    incomeAmount > 0 && monthWorkedMs > 0
+      ? incomeAmount / (monthWorkedMs / 3600000)
+      : null;
 
   const dayGoal = useMemo(
     () => computeTargetProgress(daySummary.totalMs, dailyTargetHours),
@@ -631,6 +655,77 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             </p>
           </div>
         </div>
+
+        {/* Monthly income: what was actually paid, and the real hourly rate */}
+        {showIncome && (
+          <div className="mb-6 rounded-xl bg-[#0B0E14] border border-white/[0.06] p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <DollarSign className="w-4 h-4 text-emerald-400" />
+              <div>
+                <p className="text-sm font-semibold text-white">Income</p>
+                <p className="text-xs text-slate-400">
+                  {monthSummary.totalSessions > 0
+                    ? `What they paid for ${monthTitle}`
+                    : `Enter what you were paid at the end of ${monthTitle}`}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+              <div>
+                <label
+                  htmlFor="monthly-income"
+                  className="text-xs text-slate-400 block mb-1.5"
+                >
+                  Paid for this month
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    aria-label="Currency symbol"
+                    value={currency}
+                    maxLength={3}
+                    onChange={(e) => onChangeCurrency(e.target.value)}
+                    className="w-14 min-h-[44px] rounded-xl border border-white/10 bg-[#131822] px-2 py-1.5 text-sm font-mono text-white text-center focus:border-emerald-500 focus:outline-none"
+                  />
+                  <MoneyInput
+                    value={incomeAmount}
+                    onChange={(amount) => onChangeIncome(incomeKey, amount)}
+                    ariaLabel="Amount paid for this month"
+                    className="flex-1 min-h-[44px] rounded-xl border border-white/10 bg-[#131822] px-3 py-1.5 text-sm font-mono text-white text-right tabular-nums focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-[#131822] border border-white/[0.06] p-3.5">
+                <p className="text-xs text-slate-400">Your real hourly rate</p>
+                {realRate !== null ? (
+                  <>
+                    <p className="mt-1 text-2xl font-semibold text-emerald-400 tabular-nums">
+                      {formatCurrency(realRate, currency)}
+                      <span className="text-sm font-normal text-slate-400">/hr</span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {formatDurationHM(monthWorkedMs)} worked in {monthTitle}
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm text-slate-500">
+                    Work some hours and enter your income to see it.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {incomeAmount > 0 && realRate !== null && (
+              <p className="mt-3 text-xs text-slate-500">
+                {formatCurrency(incomeAmount, currency)} ÷{' '}
+                {formatDecimalHours(monthWorkedMs)} hrs ={' '}
+                {formatCurrency(realRate, currency)}/hr
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Month Daily Bars */}
         <div>
