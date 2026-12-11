@@ -5,6 +5,7 @@ import {
   Clock,
   Database,
   History,
+  Settings,
 } from 'lucide-react';
 import type { CalendarSystem, WorkSession } from './types/work';
 import {
@@ -49,6 +50,7 @@ import { DashboardView } from './components/DashboardView';
 import { CalendarView } from './components/CalendarView';
 import { StatisticsView } from './components/StatisticsView';
 import { HistoryView } from './components/HistoryView';
+import { SettingsView } from './components/SettingsView';
 import { SessionModal } from './components/SessionModal';
 import { BackupExportModal } from './components/BackupExportModal';
 import { MonthlyReportModal } from './components/MonthlyReportModal';
@@ -62,7 +64,7 @@ import {
   syncWidgets,
 } from './lib/widgetSync';
 
-type TabKey = 'today' | 'calendar' | 'stats' | 'history';
+type TabKey = 'today' | 'calendar' | 'stats' | 'history' | 'settings';
 
 declare global {
   interface Window {
@@ -526,6 +528,7 @@ export default function App() {
     { key: 'calendar', label: 'Calendar', mobileLabel: 'Calendar', icon: Calendar },
     { key: 'stats', label: 'Statistics', mobileLabel: 'Stats', icon: BarChart3 },
     { key: 'history', label: 'History', mobileLabel: 'History', icon: History },
+    { key: 'settings', label: 'Settings', mobileLabel: 'Settings', icon: Settings },
   ];
   const navItems = allNavItems.filter((item) => {
     if (item.key === 'calendar') return features.calendarTab;
@@ -655,6 +658,26 @@ export default function App() {
               onDeleteSession={handleDeleteSession}
             />
           )}
+
+          {activeTab === 'settings' && (
+            <SettingsView
+              calendarSystem={calendarSystem}
+              monthlyTargetHours={monthlyTargetHours}
+              dailyTargetHours={dailyTargetHours}
+              weeklyTargetHours={weeklyTargetHours}
+              hourlyRate={hourlyRate}
+              currency={currency}
+              features={features}
+              onChangeCalendarSystem={handleChangeCalendarSystem}
+              onChangeMonthlyTargetHours={handleChangeMonthlyTargetHours}
+              onChangeDailyTargetHours={handleChangeDailyTargetHours}
+              onChangeWeeklyTargetHours={handleChangeWeeklyTargetHours}
+              onChangeHourlyRate={handleChangeHourlyRate}
+              onChangeCurrency={handleChangeCurrency}
+              onChangeFeature={handleChangeFeature}
+              onOpenBackup={() => setIsBackupOpen(true)}
+            />
+          )}
         </main>
 
         {/* Mobile Bottom Tab Bar (Thumb Zone) */}
@@ -699,19 +722,6 @@ export default function App() {
           isOpen={isBackupOpen}
           sessions={sessions}
           calendarSystem={calendarSystem}
-          monthlyTargetHours={monthlyTargetHours}
-          dailyTargetHours={dailyTargetHours}
-          weeklyTargetHours={weeklyTargetHours}
-          hourlyRate={hourlyRate}
-          currency={currency}
-          features={features}
-          onChangeCalendarSystem={handleChangeCalendarSystem}
-          onChangeMonthlyTargetHours={handleChangeMonthlyTargetHours}
-          onChangeDailyTargetHours={handleChangeDailyTargetHours}
-          onChangeWeeklyTargetHours={handleChangeWeeklyTargetHours}
-          onChangeHourlyRate={handleChangeHourlyRate}
-          onChangeCurrency={handleChangeCurrency}
-          onChangeFeature={handleChangeFeature}
           onOpenMonthlyReport={() => setReportModal({ isOpen: true })}
           onClose={() => setIsBackupOpen(false)}
           onRestoreSessions={handleRestoreSessions}
