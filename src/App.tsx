@@ -24,7 +24,7 @@ import {
   loadCurrency,
   loadDailyTargetHours,
   loadFeatureToggles,
-  loadHourlyRate,
+  loadMonthlyIncomes,
   loadMonthlyTargetHours,
   loadPausedFrom,
   loadSessionsFromIDB,
@@ -37,7 +37,7 @@ import {
   saveCurrency,
   saveDailyTargetHours,
   saveFeatureToggles,
-  saveHourlyRate,
+  saveMonthlyIncomes,
   saveMonthlyTargetHours,
   savePausedFrom,
   saveSessionsSync,
@@ -82,7 +82,9 @@ export default function App() {
   const [monthlyTargetHours, setMonthlyTargetHours] = useState<number>(() =>
     loadMonthlyTargetHours()
   );
-  const [hourlyRate, setHourlyRate] = useState<number>(() => loadHourlyRate());
+  const [incomes, setIncomes] = useState<Record<string, number>>(() =>
+    loadMonthlyIncomes()
+  );
   const [currency, setCurrency] = useState<string>(() => loadCurrency());
   const [dailyTargetHours, setDailyTargetHours] = useState<number>(() =>
     loadDailyTargetHours()
@@ -290,9 +292,14 @@ export default function App() {
     saveMonthlyTargetHours(hours);
   }, []);
 
-  const handleChangeHourlyRate = useCallback((rate: number) => {
-    setHourlyRate(rate);
-    saveHourlyRate(rate);
+  const handleChangeIncome = useCallback((key: string, amount: number) => {
+    setIncomes((prev) => {
+      const next = { ...prev };
+      if (amount > 0) next[key] = amount;
+      else delete next[key];
+      saveMonthlyIncomes(next);
+      return next;
+    });
   }, []);
 
   const handleChangeCurrency = useCallback((cur: string) => {
@@ -629,6 +636,11 @@ export default function App() {
               dailyTargetHours={dailyTargetHours}
               weeklyTargetHours={weeklyTargetHours}
               showWeekly={features.weeklyStats}
+              showIncome={features.earnings}
+              currency={currency}
+              incomes={incomes}
+              onChangeCurrency={handleChangeCurrency}
+              onChangeIncome={handleChangeIncome}
               onOpenMonthlyReport={(year, monthIndex) =>
                 setReportModal({ isOpen: true, year, monthIndex })
               }
@@ -652,14 +664,12 @@ export default function App() {
               monthlyTargetHours={monthlyTargetHours}
               dailyTargetHours={dailyTargetHours}
               weeklyTargetHours={weeklyTargetHours}
-              hourlyRate={hourlyRate}
               currency={currency}
               features={features}
               onChangeCalendarSystem={handleChangeCalendarSystem}
               onChangeMonthlyTargetHours={handleChangeMonthlyTargetHours}
               onChangeDailyTargetHours={handleChangeDailyTargetHours}
               onChangeWeeklyTargetHours={handleChangeWeeklyTargetHours}
-              onChangeHourlyRate={handleChangeHourlyRate}
               onChangeCurrency={handleChangeCurrency}
               onChangeFeature={handleChangeFeature}
               onOpenBackup={() => setIsBackupOpen(true)}
@@ -723,7 +733,8 @@ export default function App() {
         now={now}
         calendarSystem={calendarSystem}
         monthlyTargetHours={monthlyTargetHours}
-        hourlyRate={features.earnings ? hourlyRate : 0}
+        showIncome={features.earnings}
+        incomes={incomes}
         currency={currency}
         initialYear={reportModal.year}
         initialMonthIndex={reportModal.monthIndex}
