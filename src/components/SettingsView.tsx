@@ -19,14 +19,12 @@ interface SettingsViewProps {
   monthlyTargetHours: number;
   dailyTargetHours: number;
   weeklyTargetHours: number;
-  hourlyRate: number;
   currency: string;
   features: FeatureToggles;
   onChangeCalendarSystem: (system: CalendarSystem) => void;
   onChangeMonthlyTargetHours: (hours: number) => void;
   onChangeDailyTargetHours: (hours: number) => void;
   onChangeWeeklyTargetHours: (hours: number) => void;
-  onChangeHourlyRate: (rate: number) => void;
   onChangeCurrency: (currency: string) => void;
   onChangeFeature: (key: keyof FeatureToggles, value: boolean) => void;
   onOpenBackup: () => void;
@@ -96,14 +94,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   monthlyTargetHours,
   dailyTargetHours,
   weeklyTargetHours,
-  hourlyRate,
   currency,
   features,
   onChangeCalendarSystem,
   onChangeMonthlyTargetHours,
   onChangeDailyTargetHours,
   onChangeWeeklyTargetHours,
-  onChangeHourlyRate,
   onChangeCurrency,
   onChangeFeature,
   onOpenBackup,
@@ -221,44 +217,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </Card>
 
-      {/* Hourly Rate / Earnings Setting */}
-      {features.earnings && (
-        <Card
-          icon={<DollarSign className="w-4 h-4 text-emerald-400" />}
-          title="Hourly Rate"
-          subtitle="Shows earnings in the monthly report · set 0 to hide"
-        >
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <label htmlFor="hourly-rate" className="text-sm font-medium text-white">
-              Rate per hour
-            </label>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <input
-                id="currency"
-                type="text"
-                aria-label="Currency symbol"
-                value={currency}
-                maxLength={3}
-                onChange={(e) => onChangeCurrency(e.target.value)}
-                className="w-14 min-h-[40px] rounded-xl border border-white/10 bg-[#0B0E14] px-2 py-1.5 text-sm font-mono text-white text-center focus:border-emerald-500 focus:outline-none"
-              />
-              <input
-                id="hourly-rate"
-                type="number"
-                min={0}
-                step={0.5}
-                value={hourlyRate}
-                onChange={(e) => {
-                  const val = Math.max(0, Math.min(1000000, Number(e.target.value) || 0));
-                  onChangeHourlyRate(val);
-                }}
-                className="w-24 min-h-[40px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-1.5 text-sm font-mono text-white text-right tabular-nums focus:border-emerald-500 focus:outline-none"
-              />
-              <span className="text-xs text-slate-400">/hr</span>
-            </div>
-          </div>
-        </Card>
-      )}
+      {/* Currency symbol used for income amounts */}
+      <Card
+        icon={<DollarSign className="w-4 h-4 text-emerald-400" />}
+        title="Currency"
+        subtitle="Symbol shown next to your income and hourly rate"
+      >
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <label htmlFor="currency" className="text-sm font-medium text-white">
+            Symbol
+          </label>
+          <input
+            id="currency"
+            type="text"
+            aria-label="Currency symbol"
+            value={currency}
+            maxLength={3}
+            onChange={(e) => onChangeCurrency(e.target.value)}
+            className="w-20 min-h-[40px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-1.5 text-sm font-mono text-white text-center focus:border-emerald-500 focus:outline-none"
+          />
+        </div>
+      </Card>
 
       {/* Features — hide anything you don't use */}
       <Card
@@ -276,8 +255,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           />
           <FeatureToggle
             icon={<DollarSign className="w-4 h-4 text-slate-400" />}
-            title="Earnings & overtime"
-            description="Hourly rate setting and money in the report"
+            title="Income tracking"
+            description="Monthly income entry and your real hourly rate"
             checked={features.earnings}
             onChange={(v) => onChangeFeature('earnings', v)}
           />
