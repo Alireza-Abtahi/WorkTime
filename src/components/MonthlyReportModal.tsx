@@ -6,7 +6,7 @@ import {
   formatDateReadableForCalendar,
   formatDecimalHours,
   formatDurationHM,
-  formatMoney,
+  formatCurrency,
   formatMonthTitleForCalendar,
   formatTime24,
   getDaySummary,
@@ -19,6 +19,7 @@ import {
   getJalaliMonthLength,
   jalaliToDateKey,
 } from '../lib/jalali';
+import { monthIncomeKey } from '../lib/storage';
 
 interface MonthlyReportModalProps {
   isOpen: boolean;
@@ -26,7 +27,8 @@ interface MonthlyReportModalProps {
   now: Date;
   calendarSystem: CalendarSystem;
   monthlyTargetHours: number;
-  hourlyRate: number;
+  showIncome: boolean;
+  incomes: Record<string, number>;
   currency: string;
   initialYear?: number;
   initialMonthIndex?: number;
@@ -39,7 +41,8 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
   now,
   calendarSystem,
   monthlyTargetHours,
-  hourlyRate,
+  showIncome,
+  incomes,
   currency,
   initialYear,
   initialMonthIndex,
@@ -77,6 +80,17 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
     () => computeMonthlyTargetProgress(monthSummary.totalMs, monthlyTargetHours),
     [monthSummary.totalMs, monthlyTargetHours]
   );
+
+  const incomeAmount = incomes[monthIncomeKey(calendarSystem, year, monthIndex)] ?? 0;
+  // Real hourly rate = what was actually paid ÷ hours actually worked.
+  const realRate =
+    incomeAmount > 0 && monthSummary.totalMs > 0
+      ? incomeAmount / (monthSummary.totalMs / 3600000)
+      : null;
+  const overtimeValue =
+    realRate !== null && targetProgress && targetProgress.overtimeMs > 0
+      ? (targetProgress.overtimeMs / 3600000) * realRate
+      : null;
 
   const workedDayRows = useMemo(() => {
     const daysInMonth =
@@ -251,19 +265,29 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
             </div>
           </div>
 
-          {/* Earnings & Overtime Strip (only when a rate is configured) */}
-          {hourlyRate > 0 && (
+          {/* Income Strip (only when income is tracked) */}
+          {showIncome && (incomeAmount > 0 || realRate !== null) && (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 py-5 border-b border-slate-200">
               <div>
-                <p className="text-xs text-slate-500">
-                  Est. Earnings ({currency}
-                  {hourlyRate}/hr)
-                </p>
+                <p className="text-xs text-slate-500">Income for this month</p>
                 <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
-                  {formatMoney(monthSummary.totalMs, hourlyRate, currency)}
+                  {incomeAmount > 0 ? formatCurrency(incomeAmount, currency) : '—'}
                 </p>
                 <p className="font-mono text-xs text-slate-500 tabular-nums">
-                  {formatDecimalHours(monthSummary.totalMs)} billable hrs
+                  {formatDecimalHours(monthSummary.totalMs)} hrs worked
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Your real hourly rate</p>
+                <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
+                  {realRate !== null
+                    ? `${formatCurrency(realRate, currency)}/hr`
+                    : '—'}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {realRate !== null
+                    ? 'Income ÷ hours worked'
+                    : 'Enter income on the Statistics page'}
                 </p>
               </div>
               <div>
@@ -280,22 +304,13 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
                     : '—'}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {targetProgress
-                    ? targetProgress.overtimeMs > 0
-                      ? `worth ${formatMoney(targetProgress.overtimeMs, hourlyRate, currency)} extra`
-                      : `Target: ${monthlyTargetHours}h`
-                    : 'No target set'}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Overtime Pay</p>
-                <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
                   {targetProgress && targetProgress.overtimeMs > 0
-                    ? formatMoney(targetProgress.overtimeMs, hourlyRate, currency)
-                    : '—'}
-                </p>
-                <p className="text-xs text-slate-500">
-                  Paid at the same rate
+                    ? overtimeValue !== null
+                      ? `worth ${formatCurrency(overtimeValue, currency)}`
+                      : `Target: ${monthlyTargetHours}h`
+                    : targetProgress
+                    ? `Target: ${monthlyTargetHours}h`
+                    : 'No target set'}
                 </p>
               </div>
             </div>
