@@ -3,7 +3,6 @@ import {
   BarChart3,
   Calendar,
   Clock,
-  Database,
   History,
   Settings,
 } from 'lucide-react';
@@ -560,7 +559,7 @@ export default function App() {
             {/* Zone 2: Desktop Navigation Links */}
             <nav
               aria-label="Primary Navigation"
-              className="hidden md:flex items-center gap-6"
+              className="hidden md:flex items-center gap-6 mx-auto"
             >
               {navItems.map((item) => {
                 const active = activeTab === item.key;
@@ -580,18 +579,6 @@ export default function App() {
                 );
               })}
             </nav>
-
-            {/* Zone 3: Single Primary Action */}
-            <div className="shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsBackupOpen(true)}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#131822] px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-200 hover:bg-[#1A2130] transition whitespace-nowrap shrink-0"
-              >
-                <Database className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Backup &amp; Export</span>
-              </button>
-            </div>
           </div>
         </header>
 
