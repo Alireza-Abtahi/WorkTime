@@ -2,7 +2,9 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- user-scalable/no + maximum-scale pin the app at 1x so pinch and
+         double-tap zoom can never distort the fixed mobile layout. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>WorkLedger — Flexible Work Time Tracker</title>
     <meta name="description" content="Offline-first mobile work time tracker for flexible schedules with daily and monthly statistics, calendar, and CSV/JSON backup." />
     <meta property="og:title" content="WorkLedger — Flexible Work Time Tracker" />

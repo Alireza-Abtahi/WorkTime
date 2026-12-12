@@ -8,11 +8,13 @@ import {
   DollarSign,
   Eye,
   History,
+  Languages,
   Pause,
   Target,
 } from 'lucide-react';
 import type { CalendarSystem } from '../types/work';
-import type { FeatureToggles } from '../lib/storage';
+import type { AppLang, FeatureToggles } from '../lib/storage';
+import { useT } from '../lib/i18n';
 
 interface SettingsViewProps {
   calendarSystem: CalendarSystem;
@@ -20,12 +22,16 @@ interface SettingsViewProps {
   dailyTargetHours: number;
   weeklyTargetHours: number;
   currency: string;
+  usdToToman: number;
+  lang: AppLang;
   features: FeatureToggles;
   onChangeCalendarSystem: (system: CalendarSystem) => void;
   onChangeMonthlyTargetHours: (hours: number) => void;
   onChangeDailyTargetHours: (hours: number) => void;
   onChangeWeeklyTargetHours: (hours: number) => void;
   onChangeCurrency: (currency: string) => void;
+  onChangeUsdToToman: (rate: number) => void;
+  onChangeLang: (lang: AppLang) => void;
   onChangeFeature: (key: keyof FeatureToggles, value: boolean) => void;
   onOpenBackup: () => void;
 }
@@ -37,7 +43,9 @@ const FeatureToggle: React.FC<{
   description: string;
   checked: boolean;
   onChange: (value: boolean) => void;
-}> = ({ icon, title, description, checked, onChange }) => (
+}> = ({ icon, title, description, checked, onChange }) => {
+  const t = useT();
+  return (
   <div className="flex items-center justify-between gap-3 py-2.5">
     <div className="flex items-center gap-2.5 min-w-0">
       <span className="shrink-0">{icon}</span>
@@ -50,7 +58,7 @@ const FeatureToggle: React.FC<{
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={`Toggle ${title}`}
+      aria-label={t('Toggle {title}', { title })}
       onClick={() => onChange(!checked)}
       className={`shrink-0 relative h-7 w-12 rounded-full transition-colors ${
         checked ? 'bg-emerald-500' : 'bg-slate-600'
@@ -63,7 +71,8 @@ const FeatureToggle: React.FC<{
       />
     </button>
   </div>
-);
+  );
+};
 
 /** Card shell shared by every settings section. */
 const Card: React.FC<{
@@ -95,15 +104,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   dailyTargetHours,
   weeklyTargetHours,
   currency,
+  usdToToman,
+  lang,
   features,
   onChangeCalendarSystem,
   onChangeMonthlyTargetHours,
   onChangeDailyTargetHours,
   onChangeWeeklyTargetHours,
   onChangeCurrency,
+  onChangeUsdToToman,
+  onChangeLang,
   onChangeFeature,
   onOpenBackup,
 }) => {
+  const t = useT();
+
   const goalRow = (
     id: string,
     label: string,
@@ -133,7 +148,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           }}
           className="w-20 min-h-[40px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-1.5 text-sm font-mono text-white text-right tabular-nums focus:border-emerald-500 focus:outline-none"
         />
-        <span className="text-xs text-slate-400">hrs</span>
+        <span className="text-xs text-slate-400">{t('hrs')}</span>
       </div>
     </div>
   );
@@ -141,21 +156,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-white">Settings</h1>
+        <h1 className="text-xl font-semibold text-white">{t('Settings')}</h1>
         <p className="text-sm text-slate-400 mt-1">
-          Preferences are saved instantly and stay on your device.
+          {t('Preferences are saved instantly and stay on your device.')}
         </p>
       </div>
+
+      {/* Language Preference */}
+      <Card
+        icon={<Languages className="w-4 h-4 text-emerald-400" />}
+        title={t('Language')}
+        subtitle={t('Interface language — English is the default')}
+      >
+        <div
+          role="group"
+          aria-label={t('Choose language')}
+          className="flex items-center gap-1 p-1 rounded-xl bg-[#0B0E14] border border-white/10 w-fit"
+        >
+          <button
+            type="button"
+            onClick={() => onChangeLang('en')}
+            className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap ${
+              lang === 'en'
+                ? 'bg-emerald-500 text-slate-950 font-semibold'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            {t('English')}
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeLang('fa')}
+            className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap ${
+              lang === 'fa'
+                ? 'bg-emerald-500 text-slate-950 font-semibold'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            فارسی
+          </button>
+        </div>
+      </Card>
 
       {/* Calendar System Preference */}
       <Card
         icon={<Calendar className="w-4 h-4 text-emerald-400" />}
-        title="Calendar System"
-        subtitle="Organizes dates, months, stats, and exports"
+        title={t('Calendar System')}
+        subtitle={t('Organizes dates, months, stats, and exports')}
       >
         <div
           role="group"
-          aria-label="Choose calendar system"
+          aria-label={t('Choose calendar system')}
           className="flex items-center gap-1 p-1 rounded-xl bg-[#0B0E14] border border-white/10 w-fit"
         >
           <button
@@ -167,7 +218,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Gregorian
+            {t('Gregorian')}
           </button>
           <button
             type="button"
@@ -178,7 +229,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Jalali (Solar Hijri)
+            {t('Jalali (Solar Hijri)')}
           </button>
         </div>
       </Card>
@@ -186,30 +237,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Work Goals: daily, weekly and monthly hour targets */}
       <Card
         icon={<Target className="w-4 h-4 text-emerald-400" />}
-        title="Work Goals"
-        subtitle="Set 0 to hide a goal · weeks run Saturday to Friday"
+        title={t('Work Goals')}
+        subtitle={t('Set 0 to hide a goal · weeks run Saturday to Friday')}
       >
         <div className="divide-y divide-white/[0.06]">
           {goalRow(
             'daily-target-hours',
-            'Daily Goal',
-            'Shown on the dashboard and in statistics',
+            t('Daily Goal'),
+            t('Shown on the dashboard and in statistics'),
             dailyTargetHours,
             24,
             onChangeDailyTargetHours
           )}
           {goalRow(
             'weekly-target-hours',
-            'Weekly Goal',
-            'Saturday to Friday, shown in weekly statistics',
+            t('Weekly Goal'),
+            t('Saturday to Friday, shown in weekly statistics'),
             weeklyTargetHours,
             168,
             onChangeWeeklyTargetHours
           )}
           {goalRow(
             'monthly-target-hours',
-            'Monthly Target',
-            'Drives the monthly progress bar and report',
+            t('Monthly Target'),
+            t('Drives the monthly progress bar and report'),
             monthlyTargetHours,
             744,
             onChangeMonthlyTargetHours
@@ -217,74 +268,114 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </Card>
 
-      {/* Currency symbol used for income amounts */}
+      {/* Money: pay currency and the Toman → dollar rate */}
       <Card
         icon={<DollarSign className="w-4 h-4 text-emerald-400" />}
-        title="Currency"
-        subtitle="Symbol shown next to your income and hourly rate"
+        title={t('Money')}
+        subtitle={t('What you are paid in, and how to see it in dollars')}
       >
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <label htmlFor="currency" className="text-sm font-medium text-white">
-            Symbol
-          </label>
-          <input
-            id="currency"
-            type="text"
-            aria-label="Currency symbol"
-            value={currency}
-            maxLength={3}
-            onChange={(e) => onChangeCurrency(e.target.value)}
-            className="w-20 min-h-[40px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-1.5 text-sm font-mono text-white text-center focus:border-emerald-500 focus:outline-none"
-          />
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <label htmlFor="currency" className="text-sm font-medium text-white">
+              {t('You are paid in')}
+            </label>
+            <input
+              id="currency"
+              type="text"
+              aria-label={t('Currency')}
+              value={currency}
+              maxLength={10}
+              onChange={(e) => onChangeCurrency(e.target.value)}
+              className="w-28 min-h-[40px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-1.5 text-sm font-mono text-white text-center focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="min-w-0">
+              <label
+                htmlFor="usd-toman"
+                className="text-sm font-medium text-white block"
+              >
+                {t('1 Dollar = ___ Toman')}
+              </label>
+              <p className="text-xs text-slate-400">
+                {t('Leave 0 to hide dollar amounts')}
+              </p>
+            </div>
+            <input
+              id="usd-toman"
+              type="number"
+              min={0}
+              step={1000}
+              value={usdToToman || ''}
+              placeholder="0"
+              onChange={(e) => {
+                const val = Number(e.target.value) || 0;
+                onChangeUsdToToman(Math.max(0, Math.min(10000000, val)));
+              }}
+              className="w-32 min-h-[40px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-1.5 text-sm font-mono text-white text-right tabular-nums focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+
+          {usdToToman > 0 && (
+            <p className="text-xs text-emerald-400/90 font-mono tabular-nums">
+              {t('Example')}: 1,000,000 {currency} ≈{' '}
+              {((1000000 / usdToToman) * 1).toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}{' '}
+              $
+            </p>
+          )}
         </div>
       </Card>
 
       {/* Features — hide anything you don't use */}
       <Card
         icon={<Eye className="w-4 h-4 text-emerald-400" />}
-        title="Features"
-        subtitle="Turn off anything you don't want to see"
+        title={t('Features')}
+        subtitle={t("Turn off anything you don't want to see")}
       >
         <div className="divide-y divide-white/[0.06]">
           <FeatureToggle
             icon={<BarChart3 className="w-4 h-4 text-slate-400" />}
-            title="Weekly statistics"
-            description="The weekly section on the Statistics page"
+            title={t('Weekly statistics')}
+            description={t('The weekly section on the Statistics page')}
             checked={features.weeklyStats}
             onChange={(v) => onChangeFeature('weeklyStats', v)}
           />
           <FeatureToggle
             icon={<DollarSign className="w-4 h-4 text-slate-400" />}
-            title="Income tracking"
-            description="Monthly income entry and your real hourly rate"
+            title={t('Income tracking')}
+            description={t('Monthly income entry and your real hourly rate')}
             checked={features.earnings}
             onChange={(v) => onChangeFeature('earnings', v)}
           />
           <FeatureToggle
             icon={<Pause className="w-4 h-4 text-slate-400" />}
-            title="Break button"
-            description="TAKE BREAK on the dashboard"
+            title={t('Break button')}
+            description={t('TAKE BREAK on the dashboard')}
             checked={features.breakButton}
             onChange={(v) => onChangeFeature('breakButton', v)}
           />
           <FeatureToggle
             icon={<Bell className="w-4 h-4 text-slate-400" />}
-            title="Live notification"
-            description="Running timer in the notification shade"
+            title={t('Live notification')}
+            description={t('Running timer in the notification shade')}
             checked={features.liveNotification}
             onChange={(v) => onChangeFeature('liveNotification', v)}
           />
           <FeatureToggle
             icon={<Calendar className="w-4 h-4 text-slate-400" />}
-            title="Calendar tab"
-            description="Hide the Calendar tab from the navigation"
+            title={t('Calendar tab')}
+            description={t('Hide the Calendar tab from the navigation')}
             checked={features.calendarTab}
             onChange={(v) => onChangeFeature('calendarTab', v)}
           />
           <FeatureToggle
             icon={<History className="w-4 h-4 text-slate-400" />}
-            title="History tab"
-            description="Hide the History tab from the navigation"
+            title={t('History tab')}
+            description={t('Hide the History tab from the navigation')}
             checked={features.historyTab}
             onChange={(v) => onChangeFeature('historyTab', v)}
           />
@@ -294,8 +385,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Backup & Export lives on its own screen */}
       <Card
         icon={<Database className="w-4 h-4 text-emerald-400" />}
-        title="Backup & Export"
-        subtitle="Save, restore or export your records"
+        title={t('Backup & Export')}
+        subtitle={t('Save, restore or export your records')}
       >
         <button
           type="button"
@@ -305,9 +396,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <Database className="w-5 h-5 text-emerald-400 shrink-0" />
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-white">Open Backup &amp; Export</p>
+              <p className="text-sm font-semibold text-white">
+                {t('Open Backup & Export')}
+              </p>
               <p className="text-xs text-slate-400 truncate">
-                JSON backup, CSV export, restore and monthly report
+                {t('JSON backup, CSV export, restore and monthly report')}
               </p>
             </div>
           </div>

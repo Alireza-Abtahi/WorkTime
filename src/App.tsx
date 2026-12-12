@@ -24,11 +24,15 @@ import {
   loadCurrency,
   loadDailyTargetHours,
   loadFeatureToggles,
+  loadLang,
   loadMonthlyIncomes,
   loadMonthlyTargetHours,
   loadPausedFrom,
+  loadPrintOptions,
   loadSessionsFromIDB,
   loadSessionsSync,
+  loadSideIncome,
+  loadUsdToToman,
   loadWeeklyTargetHours,
   markNotificationPermissionAsked,
   requestPersistentStorage,
@@ -37,14 +41,22 @@ import {
   saveCurrency,
   saveDailyTargetHours,
   saveFeatureToggles,
+  saveLang,
   saveMonthlyIncomes,
   saveMonthlyTargetHours,
   savePausedFrom,
+  savePrintOptions,
   saveSessionsSync,
   saveSessionsToIDB,
+  saveSideIncome,
+  saveUsdToToman,
   saveWeeklyTargetHours,
+  type AppLang,
   type FeatureToggles,
+  type PrintOptions,
+  type SideIncomeEntry,
 } from './lib/storage';
+import { useT } from './lib/i18n';
 import { DashboardView } from './components/DashboardView';
 import { CalendarView } from './components/CalendarView';
 import { StatisticsView } from './components/StatisticsView';
@@ -72,6 +84,7 @@ declare global {
 }
 
 export default function App() {
+  const t = useT();
   const [sessions, setSessions] = useState<WorkSession[]>(() => loadSessionsSync());
   const sessionsRef = useRef<WorkSession[]>(sessions);
   sessionsRef.current = sessions;
@@ -86,6 +99,14 @@ export default function App() {
     loadMonthlyIncomes()
   );
   const [currency, setCurrency] = useState<string>(() => loadCurrency());
+  const [usdToToman, setUsdToToman] = useState<number>(() => loadUsdToToman());
+  const [sideIncome, setSideIncome] = useState<SideIncomeEntry[]>(() =>
+    loadSideIncome()
+  );
+  const [printOptions, setPrintOptions] = useState<PrintOptions>(() =>
+    loadPrintOptions()
+  );
+  const [lang, setLang] = useState<AppLang>(() => loadLang());
   const [dailyTargetHours, setDailyTargetHours] = useState<number>(() =>
     loadDailyTargetHours()
   );
@@ -307,6 +328,37 @@ export default function App() {
     saveCurrency(cur);
   }, []);
 
+  const handleChangeUsdToToman = useCallback((rate: number) => {
+    setUsdToToman(rate);
+    saveUsdToToman(rate);
+  }, []);
+
+  const handleAddSideIncome = useCallback((entry: SideIncomeEntry) => {
+    setSideIncome((prev) => {
+      const next = [...prev, entry];
+      saveSideIncome(next);
+      return next;
+    });
+  }, []);
+
+  const handleDeleteSideIncome = useCallback((id: string) => {
+    setSideIncome((prev) => {
+      const next = prev.filter((e) => e.id !== id);
+      saveSideIncome(next);
+      return next;
+    });
+  }, []);
+
+  const handleChangePrintOptions = useCallback((options: PrintOptions) => {
+    setPrintOptions(options);
+    savePrintOptions(options);
+  }, []);
+
+  const handleChangeLang = useCallback((next: AppLang) => {
+    setLang(next);
+    saveLang(next);
+  }, []);
+
   const handleChangeDailyTargetHours = useCallback((hours: number) => {
     setDailyTargetHours(hours);
     saveDailyTargetHours(hours);
@@ -346,7 +398,7 @@ export default function App() {
     const stamp = new Date();
     const res = endWorkSession(sessionsRef.current, stamp);
     if (res.error) {
-      flashStatus(res.error);
+      flashStatus(t(res.error));
       return;
     }
     commitSessions(res.sessions);
@@ -354,25 +406,25 @@ export default function App() {
     pausedFromRef.current = ms;
     setPausedFrom(ms);
     savePausedFrom(ms);
-    flashStatus('On break — your time is paused.');
-  }, [commitSessions, flashStatus]);
+    flashStatus(t('On break — your time is paused.'));
+  }, [commitSessions, flashStatus, t]);
 
   // Resume: the break becomes a gap, and a fresh session starts now.
   const handleResumeWork = useCallback(() => {
     const res = startWorkSession(sessionsRef.current, new Date());
     if (res.error) {
-      flashStatus(res.error);
+      flashStatus(t(res.error));
       return;
     }
     commitSessions(res.sessions);
     clearBreak();
-    flashStatus('Welcome back — time is running again.');
-  }, [clearBreak, commitSessions, flashStatus]);
+    flashStatus(t('Welcome back — time is running again.'));
+  }, [clearBreak, commitSessions, flashStatus, t]);
 
   const handleFinishBreak = useCallback(() => {
     clearBreak();
-    flashStatus('Break ended.');
-  }, [clearBreak, flashStatus]);
+    flashStatus(t('Break ended.'));
+  }, [clearBreak, flashStatus, t]);
 
   const executeShortcutAction = useCallback(
     (action: string | null | undefined) => {
@@ -382,24 +434,24 @@ export default function App() {
       if (action === 'start') {
         const res = startWorkSession(current, new Date());
         if (res.error) {
-          flashStatus(res.error);
+          flashStatus(t(res.error));
           return;
         }
         commitSessions(res.sessions);
         setActiveTab('today');
-        flashStatus('Entrance time saved via shortcut.');
+        flashStatus(t('Entrance time saved via shortcut.'));
       } else {
         const res = endWorkSession(current, new Date());
         if (res.error) {
-          flashStatus(res.error);
+          flashStatus(t(res.error));
           return;
         }
         commitSessions(res.sessions);
         setActiveTab('today');
-        flashStatus('Exit time saved via shortcut.');
+        flashStatus(t('Exit time saved via shortcut.'));
       }
     },
-    [commitSessions, flashStatus]
+    [commitSessions, flashStatus, t]
   );
 
   // Handle PWA manifest shortcuts (?action=start / ?action=end) & Android APK shortcuts
@@ -437,21 +489,21 @@ export default function App() {
   const handleStartWork = (note?: string) => {
     const result = startWorkSession(sessions, new Date(), note);
     if (result.error) {
-      flashStatus(result.error);
+      flashStatus(t(result.error));
       return;
     }
     commitSessions(result.sessions);
-    flashStatus('Entrance time saved.');
+    flashStatus(t('Entrance time saved.'));
   };
 
   const handleEndWork = () => {
     const result = endWorkSession(sessions, new Date());
     if (result.error) {
-      flashStatus(result.error);
+      flashStatus(t(result.error));
       return;
     }
     commitSessions(result.sessions);
-    flashStatus('Exit time saved and shift completed.');
+    flashStatus(t('Exit time saved and shift completed.'));
   };
 
   const handleOpenAddModal = (dateKey?: string) => {
@@ -487,16 +539,16 @@ export default function App() {
   }) => {
     if (sessionModal.mode === 'add') {
       if (!payload.endTime) {
-        return { error: 'End time is required for manual sessions.' };
+        return { error: t('End time is required for manual sessions.') };
       }
       const res = addManualSession(sessions, {
         startTime: payload.startTime,
         endTime: payload.endTime,
         note: payload.note,
       });
-      if (res.error) return { error: res.error };
+      if (res.error) return { error: t(res.error) };
       commitSessions(res.sessions);
-      flashStatus('Manual session added.');
+      flashStatus(t('Manual session added.'));
       return;
     }
 
@@ -506,10 +558,12 @@ export default function App() {
         endTime: payload.endTime,
         note: payload.note,
       });
-      if (res.error) return { error: res.error };
+      if (res.error) return { error: t(res.error) };
       commitSessions(res.sessions);
       flashStatus(
-        sessionModal.mode === 'complete' ? 'Forgotten exit saved.' : 'Session updated.'
+        sessionModal.mode === 'complete'
+          ? t('Forgotten exit saved.')
+          : t('Session updated.')
       );
     }
   };
@@ -517,7 +571,7 @@ export default function App() {
   const handleDeleteSession = (id: string) => {
     const next = deleteSession(sessions, id);
     commitSessions(next);
-    flashStatus('Session deleted.');
+    flashStatus(t('Session deleted.'));
   };
 
   const handleRestoreSessions = (merged: WorkSession[]) => {
@@ -560,12 +614,12 @@ export default function App() {
               onClick={() => setActiveTab('today')}
               className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
             >
-              WorkLedger
+              {t('WorkLedger')}
             </button>
 
             {/* Zone 2: Desktop Navigation Links */}
             <nav
-              aria-label="Primary Navigation"
+              aria-label={t('Primary Navigation')}
               className="hidden md:flex items-center gap-6 mx-auto"
             >
               {navItems.map((item) => {
@@ -581,7 +635,7 @@ export default function App() {
                         : 'text-slate-400 border-transparent hover:text-slate-200'
                     }`}
                   >
-                    {item.label}
+                    {t(item.label)}
                   </button>
                 );
               })}
@@ -638,9 +692,13 @@ export default function App() {
               showWeekly={features.weeklyStats}
               showIncome={features.earnings}
               currency={currency}
+              usdToToman={usdToToman}
               incomes={incomes}
+              sideIncome={sideIncome}
               onChangeCurrency={handleChangeCurrency}
               onChangeIncome={handleChangeIncome}
+              onAddSideIncome={handleAddSideIncome}
+              onDeleteSideIncome={handleDeleteSideIncome}
               onOpenMonthlyReport={(year, monthIndex) =>
                 setReportModal({ isOpen: true, year, monthIndex })
               }
@@ -665,12 +723,16 @@ export default function App() {
               dailyTargetHours={dailyTargetHours}
               weeklyTargetHours={weeklyTargetHours}
               currency={currency}
+              usdToToman={usdToToman}
+              lang={lang}
               features={features}
               onChangeCalendarSystem={handleChangeCalendarSystem}
               onChangeMonthlyTargetHours={handleChangeMonthlyTargetHours}
               onChangeDailyTargetHours={handleChangeDailyTargetHours}
               onChangeWeeklyTargetHours={handleChangeWeeklyTargetHours}
               onChangeCurrency={handleChangeCurrency}
+              onChangeUsdToToman={handleChangeUsdToToman}
+              onChangeLang={handleChangeLang}
               onChangeFeature={handleChangeFeature}
               onOpenBackup={() => setIsBackupOpen(true)}
             />
@@ -679,7 +741,7 @@ export default function App() {
 
         {/* Mobile Bottom Tab Bar (Thumb Zone) */}
         <nav
-          aria-label="Mobile Navigation"
+          aria-label={t('Mobile Navigation')}
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-[#0B0E14]/95 backdrop-blur-md border-t border-white/[0.08] grid grid-cols-4 items-center"
           style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
         >
@@ -697,7 +759,7 @@ export default function App() {
               >
                 <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.9} />
                 <span className="text-[11px] font-medium tracking-tight">
-                  {item.mobileLabel}
+                  {t(item.mobileLabel)}
                 </span>
               </button>
             );
@@ -735,9 +797,13 @@ export default function App() {
         monthlyTargetHours={monthlyTargetHours}
         showIncome={features.earnings}
         incomes={incomes}
+        usdToToman={usdToToman}
+        sideIncome={sideIncome}
+        printOptions={printOptions}
         currency={currency}
         initialYear={reportModal.year}
         initialMonthIndex={reportModal.monthIndex}
+        onChangePrintOptions={handleChangePrintOptions}
         onClose={() => setReportModal({ isOpen: false })}
       />
     </>

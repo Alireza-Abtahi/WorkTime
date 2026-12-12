@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Smartphone } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { useT } from '../lib/i18n';
 
 interface PWAInstallButtonProps {
   compact?: boolean;
@@ -9,6 +10,7 @@ interface PWAInstallButtonProps {
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = false }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const t = useT();
 
   if (isInstalled) {
     return null;
@@ -24,7 +26,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
         }`}
       >
         <Download className="w-4 h-4 shrink-0" />
-        <span>Install App</span>
+        <span>{t('Install App')}</span>
       </button>
     );
   }
@@ -40,7 +42,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           }`}
         >
           <Smartphone className="w-4 h-4 shrink-0" />
-          <span>Install on iOS</span>
+          <span>{t('Install on iOS')}</span>
         </button>
 
         {showIOSGuide && (
@@ -52,19 +54,19 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           >
             <div className="w-full max-w-sm rounded-2xl bg-[#131822] border border-white/10 p-6">
               <h3 id="ios-install-title" className="text-lg font-semibold text-white">
-                Install WorkLedger on iOS
+                {t('Install WorkLedger on iOS')}
               </h3>
               <ol className="mt-3 space-y-2 text-sm text-slate-300 list-decimal list-inside">
-                <li>Tap the Share button in Safari.</li>
-                <li>Scroll down and tap Add to Home Screen.</li>
-                <li>Launch WorkLedger offline anytime.</li>
+                <li>{t('Tap the Share button in Safari.')}</li>
+                <li>{t('Scroll down and tap Add to Home Screen.')}</li>
+                <li>{t('Launch WorkLedger offline anytime.')}</li>
               </ol>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
                 className="mt-5 w-full min-h-[44px] rounded-xl bg-white/10 py-2.5 text-sm font-medium text-white hover:bg-white/15 transition"
               >
-                Close
+                {t('Close')}
               </button>
             </div>
           </div>

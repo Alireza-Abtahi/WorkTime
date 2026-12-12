@@ -8,6 +8,7 @@ import {
   validateSessionTimes,
 } from '../lib/timeTracker';
 import { JalaliDatePicker } from './JalaliDatePicker';
+import { useT } from '../lib/i18n';
 
 interface SessionModalProps {
   isOpen: boolean;
@@ -39,6 +40,8 @@ export const SessionModal: React.FC<SessionModalProps> = ({
   const [endTime, setEndTime] = useState('17:00');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  const t = useT();
 
   const isEditingActive = mode === 'edit' && session?.endTime === null;
 
@@ -84,7 +87,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
 
     const parsedStart = parseLocalDateAndTime(startDate, startTime);
     if (!parsedStart) {
-      setError('Please enter a valid start date and 24-hour time.');
+      setError(t('Please enter a valid start date and 24-hour time.'));
       return;
     }
 
@@ -92,7 +95,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     if (!isEditingActive) {
       const parsedEnd = parseLocalDateAndTime(endDate, endTime);
       if (!parsedEnd) {
-        setError('Please enter a valid end date and 24-hour time.');
+        setError(t('Please enter a valid end date and 24-hour time.'));
         return;
       }
       parsedEndIso = parsedEnd.toISOString();
@@ -104,7 +107,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       !isEditingActive
     );
     if (validationError) {
-      setError(validationError);
+      setError(t(validationError));
       return;
     }
 
@@ -116,7 +119,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     });
 
     if (result && result.error) {
-      setError(result.error);
+      setError(t(result.error));
       return;
     }
     onClose();
@@ -136,21 +139,26 @@ export const SessionModal: React.FC<SessionModalProps> = ({
           <div>
             <h2 id="session-modal-title" className="text-lg font-semibold text-white">
               {mode === 'add'
-                ? 'Add Work Session'
+                ? t('Add Work Session')
                 : mode === 'complete'
-                ? 'Set Forgotten Exit Time'
+                ? t('Set Forgotten Exit Time')
                 : isEditingActive
-                ? 'Edit Saved Entrance'
-                : 'Edit Work Session'}
+                ? t('Edit Saved Entrance')
+                : t('Edit Work Session')}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {calendarSystem === 'jalali' ? 'Solar Hijri (Jalali) dates' : 'Gregorian dates'} · 24-hour time
+              {t(
+                calendarSystem === 'jalali'
+                  ? 'Solar Hijri (Jalali) dates'
+                  : 'Gregorian dates'
+              )}{' '}
+              · {t('24-hour time')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
+            aria-label={t('Close modal')}
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition"
           >
             <X className="w-5 h-5" />
@@ -174,7 +182,11 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                 htmlFor={calendarSystem === 'gregorian' ? 'session-start-date' : undefined}
                 className="block text-xs font-medium text-slate-400 mb-1.5"
               >
-                Start Date {calendarSystem === 'jalali' ? '(Jalali)' : ''}
+                {t(
+                  calendarSystem === 'jalali'
+                    ? 'Start Date (Jalali)'
+                    : 'Start Date'
+                )}
               </label>
               {calendarSystem === 'jalali' ? (
                 <JalaliDatePicker
@@ -183,7 +195,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                     setStartDate(val);
                     if (mode === 'add' && !endDate) setEndDate(val);
                   }}
-                  ariaLabelPrefix="Start"
+                  ariaLabelPrefix={t('Start')}
                 />
               ) : (
                 <input
@@ -206,7 +218,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                 htmlFor="session-start-time"
                 className="block text-xs font-medium text-slate-400 mb-1.5"
               >
-                Entrance Time (24h)
+                {t('Entrance Time (24h)')}
               </label>
               <input
                 id="session-start-time"
@@ -226,13 +238,17 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   htmlFor={calendarSystem === 'gregorian' ? 'session-end-date' : undefined}
                   className="block text-xs font-medium text-slate-400 mb-1.5"
                 >
-                  End Date {calendarSystem === 'jalali' ? '(Jalali)' : ''}
+                  {t(
+                    calendarSystem === 'jalali'
+                      ? 'End Date (Jalali)'
+                      : 'End Date'
+                  )}
                 </label>
                 {calendarSystem === 'jalali' ? (
                   <JalaliDatePicker
                     value={endDate}
                     onChange={setEndDate}
-                    ariaLabelPrefix="End"
+                    ariaLabelPrefix={t('End')}
                   />
                 ) : (
                   <input
@@ -251,7 +267,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   htmlFor="session-end-time"
                   className="block text-xs font-medium text-slate-400 mb-1.5"
                 >
-                  Exit Time (24h)
+                  {t('Exit Time (24h)')}
                 </label>
                 <input
                   id="session-end-time"
@@ -265,7 +281,9 @@ export const SessionModal: React.FC<SessionModalProps> = ({
             </div>
           ) : (
             <p className="text-xs text-slate-400 rounded-xl border border-white/10 bg-[#0B0E14] px-3.5 py-2.5">
-              This entrance is waiting for your exit time. Press END WORK when you leave to complete it.
+              {t(
+                'This entrance is waiting for your exit time. Press END WORK when you leave to complete it.'
+              )}
             </p>
           )}
 
@@ -274,13 +292,13 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               htmlFor="session-note"
               className="block text-xs font-medium text-slate-400 mb-1.5"
             >
-              Note (optional)
+              {t('Note (optional)')}
             </label>
             <input
               id="session-note"
               type="text"
               maxLength={80}
-              placeholder="e.g. Morning shift, evening shift"
+              placeholder={t('e.g. Morning shift, evening shift')}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
@@ -293,17 +311,17 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               onClick={onClose}
               className="flex-1 min-h-[48px] rounded-xl border border-white/10 bg-transparent px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/5 transition"
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               type="submit"
               className="flex-1 min-h-[48px] rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 active:scale-[0.98] transition"
             >
               {mode === 'add'
-                ? 'Add Session'
+                ? t('Add Session')
                 : mode === 'complete'
-                ? 'Complete Shift'
-                : 'Save Changes'}
+                ? t('Complete Shift')
+                : t('Save Changes')}
             </button>
           </div>
         </form>

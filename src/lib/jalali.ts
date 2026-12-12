@@ -1,3 +1,5 @@
+import { getAppLang } from './i18n';
+
 export interface JalaliDate {
   jy: number;
   jm: number; // 1-12
@@ -34,6 +36,36 @@ const JALALI_MONTH_SHORT = [
   'Esf',
 ] as const;
 
+const JALALI_MONTH_NAMES_FA = [
+  'فروردین',
+  'اردیبهشت',
+  'خرداد',
+  'تیر',
+  'مرداد',
+  'شهریور',
+  'مهر',
+  'آبان',
+  'آذر',
+  'دی',
+  'بهمن',
+  'اسفند',
+] as const;
+
+const JALALI_MONTH_SHORT_FA = [
+  'فروردین',
+  'اردیبهشت',
+  'خرداد',
+  'تیر',
+  'مرداد',
+  'شهریور',
+  'مهر',
+  'آبان',
+  'آذر',
+  'دی',
+  'بهمن',
+  'اسفند',
+] as const;
+
 const WEEKDAY_LONG = [
   'Sunday',
   'Monday',
@@ -44,7 +76,27 @@ const WEEKDAY_LONG = [
   'Saturday',
 ] as const;
 
+const WEEKDAY_LONG_FA = [
+  'یکشنبه',
+  'دوشنبه',
+  'سه‌شنبه',
+  'چهارشنبه',
+  'پنجشنبه',
+  'جمعه',
+  'شنبه',
+] as const;
+
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+const WEEKDAY_SHORT_FA = [
+  'یکشنبه',
+  'دوشنبه',
+  'سه‌شنبه',
+  'چهارشنبه',
+  'پنجشنبه',
+  'جمعه',
+  'شنبه',
+] as const;
 
 const BREAKS = [
   -61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097,
@@ -200,15 +252,25 @@ export function jalaliToLocalDate(jy: number, jm: number, jd: number): Date {
   return new Date(gy, gm - 1, gd, 0, 0, 0, 0);
 }
 
+/** Jalali month name (0-based) in the active UI language. */
+export function getJalaliMonthName(monthIndex0: number): string {
+  const fa = getAppLang() === 'fa';
+  const names = fa ? JALALI_MONTH_NAMES_FA : JALALI_MONTH_NAMES;
+  return names[monthIndex0] ?? names[0];
+}
+
 export function formatJalaliMonthTitle(jy: number, monthIndex0: number): string {
-  const name = JALALI_MONTH_NAMES[monthIndex0] ?? JALALI_MONTH_NAMES[0];
+  const fa = getAppLang() === 'fa';
+  const names = fa ? JALALI_MONTH_NAMES_FA : JALALI_MONTH_NAMES;
+  const name = names[monthIndex0] ?? names[0];
   return `${name} ${jy}`;
 }
 
 export function formatJalaliDateLong(date: Date): string {
+  const fa = getAppLang() === 'fa';
   const { jy, jm, jd } = dateToJalali(date);
-  const weekday = WEEKDAY_LONG[date.getDay()];
-  const monthName = JALALI_MONTH_NAMES[jm - 1];
+  const weekday = (fa ? WEEKDAY_LONG_FA : WEEKDAY_LONG)[date.getDay()];
+  const monthName = (fa ? JALALI_MONTH_NAMES_FA : JALALI_MONTH_NAMES)[jm - 1];
   return `${weekday}, ${jd} ${monthName} ${jy}`;
 }
 
@@ -217,9 +279,10 @@ export function formatJalaliDateShort(dateKey: string): string {
   if (!m) return dateKey;
   const gDate = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   if (Number.isNaN(gDate.getTime())) return dateKey;
+  const fa = getAppLang() === 'fa';
   const { jy, jm, jd } = dateToJalali(gDate);
-  const weekday = WEEKDAY_SHORT[gDate.getDay()];
-  const monthShort = JALALI_MONTH_SHORT[jm - 1];
+  const weekday = (fa ? WEEKDAY_SHORT_FA : WEEKDAY_SHORT)[gDate.getDay()];
+  const monthShort = (fa ? JALALI_MONTH_SHORT_FA : JALALI_MONTH_SHORT)[jm - 1];
   return `${weekday}, ${jd} ${monthShort} ${jy}`;
 }
 

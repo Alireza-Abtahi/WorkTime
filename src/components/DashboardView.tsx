@@ -21,6 +21,7 @@ import {
   formatTime24,
   toLocalDateKey,
 } from '../lib/timeTracker';
+import { useT } from '../lib/i18n';
 import { SessionRow } from './SessionRow';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -67,6 +68,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onDeleteSession,
   statusMessage,
 }) => {
+  const t = useT();
   const [quickNote, setQuickNote] = useState('');
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const hasOpenEntrance = activeSession !== null;
@@ -109,15 +111,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <div className="min-w-0">
               <p className="text-sm font-semibold text-amber-100">
-                Unclosed entrance from{' '}
-                {formatDateReadableForCalendar(openStartKey, calendarSystem)} (
-                <span className="font-mono tabular-nums">
-                  {formatTime24(activeSession.startTime)}
-                </span>
-                )
+                {t('Unclosed entrance from {date} ({time})', {
+                  date: formatDateReadableForCalendar(openStartKey, calendarSystem),
+                  time: formatTime24(activeSession.startTime),
+                })}
               </p>
               <p className="text-xs text-amber-200/80 mt-0.5">
-                Set the exit time for that day or discard it before logging today&apos;s shift.
+                {t(
+                  "Set the exit time for that day or discard it before logging today's shift."
+                )}
               </p>
             </div>
           </div>
@@ -128,7 +130,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               onClick={() => onCompleteUnclosedSession(activeSession)}
               className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300 transition whitespace-nowrap"
             >
-              Set Exit Time
+              {t('Set Exit Time')}
             </button>
             {confirmDiscardOpen ? (
               <button
@@ -139,7 +141,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 }}
                 className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-500 transition whitespace-nowrap"
               >
-                Confirm Discard
+                {t('Confirm Discard')}
               </button>
             ) : (
               <button
@@ -147,7 +149,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onClick={() => setConfirmDiscardOpen(true)}
                 className="min-h-[44px] px-3 py-2 rounded-xl border border-white/15 text-xs font-medium text-slate-200 hover:bg-white/5 transition whitespace-nowrap"
               >
-                Discard
+                {t('Discard')}
               </button>
             )}
           </div>
@@ -156,7 +158,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Entrance / Exit Logger */}
         <section
-          aria-label="Entrance and Exit Logger"
+          aria-label={t('Entrance and Exit Logger')}
           className="lg:col-span-5 rounded-2xl bg-[#131822] border border-white/[0.08] p-5 sm:p-6"
         >
           <div className="flex items-start justify-between gap-3">
@@ -190,16 +192,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   }
                 >
                   {isOnBreak
-                    ? 'On break'
+                    ? t('On break')
                     : hasOpenEntrance
-                    ? 'Entrance saved'
-                    : 'No open shift'}
+                    ? t('Entrance saved')
+                    : t('No open shift')}
                 </span>
               </div>
 
               <div
                 role="group"
-                aria-label="Calendar system switcher"
+                aria-label={t('Calendar system switcher')}
                 className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0B0E14] border border-white/[0.08]"
               >
                 <button
@@ -211,7 +213,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  Gregorian
+                  {t('Gregorian')}
                 </button>
                 <button
                   type="button"
@@ -222,7 +224,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  Jalali
+                  {t('Jalali')}
                 </button>
               </div>
             </div>
@@ -241,10 +243,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs font-medium text-slate-400">
                 {isOnBreak
-                  ? 'Break Started'
+                  ? t('Break Started')
                   : hasOpenEntrance
-                  ? 'Saved Entrance Time'
-                  : 'Shift Status'}
+                  ? t('Saved Entrance Time')
+                  : t('Shift Status')}
               </span>
               {isOnBreak && (
                 <span className="text-xs font-mono text-amber-300 tabular-nums">
@@ -254,7 +256,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {!isOnBreak && hasOpenEntrance && activeSession && (
                 <span className="text-xs font-mono text-emerald-300 tabular-nums">
                   {toLocalDateKey(new Date(activeSession.startTime)) === toLocalDateKey(now)
-                    ? 'Today'
+                    ? t('Today')
                     : formatDateReadableForCalendar(
                         toLocalDateKey(new Date(activeSession.startTime)),
                         calendarSystem
@@ -269,8 +271,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {formatTime24(new Date(pausedFrom))}
                 </p>
                 <p className="mt-1.5 text-xs text-slate-300">
-                  Time is paused — the clock stopped at break time. Press BACK TO WORK when you
-                  return, or FINISH DAY to close out.
+                  {t(
+                    'Time is paused — the clock stopped at break time. Press BACK TO WORK when you return, or FINISH DAY to close out.'
+                  )}
                 </p>
               </>
             ) : hasOpenEntrance && activeSession ? (
@@ -279,16 +282,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {formatTime24(activeSession.startTime)}
                 </p>
                 <p className="mt-1.5 text-xs text-slate-300">
-                  Entrance stored locally. Nothing runs in the background — press END WORK when you leave.
+                  {t(
+                    'Entrance stored locally. Nothing runs in the background — press END WORK when you leave.'
+                  )}
                 </p>
               </>
             ) : (
               <>
                 <p className="mt-1.5 text-lg font-semibold text-slate-200">
-                  Ready to log arrival
+                  {t('Ready to log arrival')}
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  Press START WORK to save your entrance time, then END WORK when you get out.
+                  {t('Press START WORK to save your entrance time, then END WORK when you get out.')}
                 </p>
               </>
             )}
@@ -297,7 +302,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {!hasOpenEntrance && !isOnBreak && (
             <div className="mt-4">
               <label htmlFor="quick-shift-note" className="sr-only">
-                Optional note for next session
+                {t('Optional note for next session')}
               </label>
               <input
                 id="quick-shift-note"
@@ -305,7 +310,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 maxLength={80}
                 value={quickNote}
                 onChange={(e) => setQuickNote(e.target.value)}
-                placeholder="Optional note (e.g. Morning shift, remote)"
+                placeholder={t('Optional note (e.g. Morning shift, remote)')}
                 className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
               />
             </div>
@@ -321,10 +326,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               >
                 <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
                   <Play className="w-5 h-5 shrink-0" />
-                  <span>BACK TO WORK</span>
+                  <span>{t('BACK TO WORK')}</span>
                 </span>
                 <span className="text-[11px] font-medium mt-0.5 text-slate-900/80">
-                  Resume the clock
+                  {t('Resume the clock')}
                 </span>
               </button>
 
@@ -335,10 +340,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               >
                 <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
                   <Coffee className="w-5 h-5 shrink-0" />
-                  <span>FINISH DAY</span>
+                  <span>{t('FINISH DAY')}</span>
                 </span>
                 <span className="text-[11px] font-medium mt-0.5 text-slate-400">
-                  Stop for today
+                  {t('Stop for today')}
                 </span>
               </button>
             </div>
@@ -352,10 +357,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 >
                   <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
                     <Pause className="w-5 h-5 shrink-0" />
-                    <span>TAKE BREAK</span>
+                    <span>{t('TAKE BREAK')}</span>
                   </span>
                   <span className="text-[11px] font-medium mt-0.5 text-amber-200/80">
-                    Pause the clock
+                    {t('Pause the clock')}
                   </span>
                 </button>
               ) : (
@@ -371,14 +376,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 >
                   <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
                     <LogIn className="w-5 h-5 shrink-0" />
-                    <span>START WORK</span>
+                    <span>{t('START WORK')}</span>
                   </span>
                   <span
                     className={`text-[11px] font-medium mt-0.5 ${
                       hasOpenEntrance ? 'text-slate-500' : 'text-slate-900/80'
                     }`}
                   >
-                    Save entrance time
+                    {t('Save entrance time')}
                   </span>
                 </button>
               )}
@@ -395,14 +400,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               >
                 <span className="flex items-center gap-2 text-base font-bold tracking-wide whitespace-nowrap">
                   <LogOut className="w-5 h-5 shrink-0" />
-                  <span>END WORK</span>
+                  <span>{t('END WORK')}</span>
                 </span>
                 <span
                   className={`text-[11px] font-medium mt-0.5 ${
                     !hasOpenEntrance ? 'text-slate-500' : 'text-rose-100'
                   }`}
                 >
-                  Save exit time
+                  {t('Save exit time')}
                 </span>
               </button>
             </div>
@@ -421,7 +426,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl border border-white/10 bg-[#0B0E14] text-sm font-medium text-slate-200 hover:bg-white/5 transition"
             >
               <Plus className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Add Missed Session</span>
+              <span>{t('Add Missed Session')}</span>
             </button>
             <PWAInstallButton compact />
           </div>
@@ -429,45 +434,49 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Right Column: Today's Metrics & Session Log */}
         <section
-          aria-label="Today Summary and Sessions"
+          aria-label={t('Today Summary and Sessions')}
           className="lg:col-span-7 space-y-5"
         >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-2xl bg-[#131822] border border-white/[0.08] p-4">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Total Today</span>
+                <span>{t('Total Today')}</span>
                 <Clock className="w-4 h-4 text-slate-500" />
               </div>
               <p className="mt-2 font-mono text-2xl font-bold text-white tabular-nums">
                 {formatDurationHM(todaySummary.totalMs)}
               </p>
               <p className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
-                {formatDecimalHours(todaySummary.totalMs)} hrs completed
+                {t('{hours} hrs completed', {
+                  hours: formatDecimalHours(todaySummary.totalMs),
+                })}
               </p>
             </div>
 
             <div className="rounded-2xl bg-[#131822] border border-white/[0.08] p-4">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Sessions Today</span>
+                <span>{t('Sessions Today')}</span>
                 <Layers className="w-4 h-4 text-slate-500" />
               </div>
               <p className="mt-2 font-mono text-2xl font-bold text-white tabular-nums">
                 {completedCount}
               </p>
               <p className="mt-0.5 text-xs text-slate-400">
-                {todaySummary.hasActive ? '+ 1 entrance waiting' : 'Completed shifts'}
+                {todaySummary.hasActive
+                  ? t('+ 1 entrance waiting')
+                  : t('Completed shifts')}
               </p>
             </div>
 
             <div className="rounded-2xl bg-[#131822] border border-white/[0.08] p-4">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>First Entrance</span>
+                <span>{t('First Entrance')}</span>
                 <CalendarDays className="w-4 h-4 text-slate-500" />
               </div>
               <p className="mt-2 font-mono text-2xl font-bold text-white tabular-nums">
                 {firstEntrance}
               </p>
-              <p className="mt-0.5 text-xs text-slate-400">24-hour local time</p>
+              <p className="mt-0.5 text-xs text-slate-400">{t('24-hour local time')}</p>
             </div>
           </div>
 
@@ -476,7 +485,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="rounded-2xl bg-[#131822] border border-white/[0.08] p-4">
               <div className="flex items-center justify-between gap-2 text-xs mb-2">
                 <span className="text-slate-400">
-                  Daily Goal ({dailyTargetHours}h)
+                  {t('Daily Goal ({hours}h)', { hours: dailyTargetHours })}
                 </span>
                 <span
                   className={`font-mono font-semibold tabular-nums ${
@@ -484,8 +493,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   }`}
                 >
                   {dayGoal.isMet
-                    ? `+${formatDurationHM(dayGoal.overtimeMs)} ahead (${dayGoal.percent}%)`
-                    : `${formatDurationHM(dayGoal.remainingMs)} remaining (${dayGoal.percent}%)`}
+                    ? t('+{duration} ahead ({percent}%)', {
+                        duration: formatDurationHM(dayGoal.overtimeMs),
+                        percent: dayGoal.percent,
+                      })
+                    : t('{duration} remaining ({percent}%)', {
+                        duration: formatDurationHM(dayGoal.remainingMs),
+                        percent: dayGoal.percent,
+                      })}
                 </span>
               </div>
               <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
@@ -501,12 +516,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="rounded-2xl bg-[#131822] border border-white/[0.08] overflow-hidden">
             <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-white/[0.08]">
               <div>
-                <h2 className="text-base font-semibold text-white">Today&apos;s Shifts</h2>
+                <h2 className="text-base font-semibold text-white">
+                  {t("Today's Shifts")}
+                </h2>
                 <p className="text-xs text-slate-400">
                   {todaySummary.sessionCount === 0
-                    ? 'No entrance or exit recorded yet today'
-                    : `${completedCount} completed${
-                        todaySummary.hasActive ? ' · 1 open entrance' : ''
+                    ? t('No entrance or exit recorded yet today')
+                    : `${t('{count} completed', { count: completedCount })}${
+                        todaySummary.hasActive ? ` · ${t('1 open entrance')}` : ''
                       } · ${formatDurationHM(todaySummary.totalMs)}`}
                 </p>
               </div>
@@ -516,17 +533,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-emerald-400 hover:bg-emerald-500/10 transition"
               >
                 <Plus className="w-4 h-4" />
-                <span>Add</span>
+                <span>{t('Add')}</span>
               </button>
             </div>
 
             {todaySummary.sessions.length === 0 ? (
               <div className="px-4 py-10 text-center">
                 <p className="text-sm text-slate-400">
-                  No shifts recorded for today yet.
+                  {t('No shifts recorded for today yet.')}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Tap START WORK to save your entrance time, or add a missed shift manually.
+                  {t(
+                    'Tap START WORK to save your entrance time, or add a missed shift manually.'
+                  )}
                 </p>
               </div>
             ) : (

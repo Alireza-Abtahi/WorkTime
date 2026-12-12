@@ -19,7 +19,30 @@ import {
   getJalaliMonthLength,
   jalaliToDateKey,
 } from '../lib/jalali';
-import { monthIncomeKey } from '../lib/storage';
+import {
+  monthIncomeKey,
+  type PrintOptions,
+  type SideIncomeEntry,
+} from '../lib/storage';
+import { isDateKeyInMonth, tomanToUsd } from '../lib/timeTracker';
+import { useT } from '../lib/i18n';
+
+/** Screen-only checkbox controlling what ends up on the printed page. */
+const PrintCheck: React.FC<{
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}> = ({ label, checked, onChange }) => (
+  <label className="flex items-center gap-2 text-sm text-slate-200 cursor-pointer select-none min-h-[32px]">
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+      className="h-4 w-4 rounded border-white/20 bg-[#0B0E14] accent-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+    />
+    {label}
+  </label>
+);
 
 interface MonthlyReportModalProps {
   isOpen: boolean;
@@ -29,9 +52,13 @@ interface MonthlyReportModalProps {
   monthlyTargetHours: number;
   showIncome: boolean;
   incomes: Record<string, number>;
+  usdToToman: number;
+  sideIncome: SideIncomeEntry[];
+  printOptions: PrintOptions;
   currency: string;
   initialYear?: number;
   initialMonthIndex?: number;
+  onChangePrintOptions: (options: PrintOptions) => void;
   onClose: () => void;
 }
 
@@ -43,9 +70,13 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
   monthlyTargetHours,
   showIncome,
   incomes,
+  usdToToman,
+  sideIncome,
+  printOptions,
   currency,
   initialYear,
   initialMonthIndex,
+  onChangePrintOptions,
   onClose,
 }) => {
   const defaultYear =
@@ -57,6 +88,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
 
   const [year, setYear] = useState(defaultYear);
   const [monthIndex, setMonthIndex] = useState(defaultMonth);
+  const t = useT();
 
   // Sync when reopened with a different initial month
   React.useEffect(() => {
@@ -91,6 +123,19 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
     realRate !== null && targetProgress && targetProgress.overtimeMs > 0
       ? (targetProgress.overtimeMs / 3600000) * realRate
       : null;
+  const usdIncome = tomanToUsd(incomeAmount, usdToToman);
+  const usdRate = realRate !== null ? tomanToUsd(realRate, usdToToman) : null;
+
+  // Side jobs recorded in the month being printed.
+  const monthSideEntries = useMemo(
+    () =>
+      sideIncome.filter((e) =>
+        isDateKeyInMonth(e.dateKey, year, monthIndex, calendarSystem)
+      ),
+    [sideIncome, year, monthIndex, calendarSystem]
+  );
+  const sideTotal = monthSideEntries.reduce((sum, e) => sum + e.amount, 0);
+  const usdSideTotal = tomanToUsd(sideTotal, usdToToman);
 
   const workedDayRows = useMemo(() => {
     const daysInMonth =
@@ -167,7 +212,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
             <button
               type="button"
               onClick={prevMonth}
-              aria-label="Previous month"
+              aria-label={t('Previous month')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -176,7 +221,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
             <button
               type="button"
               onClick={nextMonth}
-              aria-label="Next month"
+              aria-label={t('Next month')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
             >
               <ChevronRight className="w-4 h-4" />
@@ -190,16 +235,49 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
               className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition"
             >
               <Printer className="w-4 h-4" />
-              <span>Print / Save PDF</span>
+              <span>{t('Print / Save PDF')}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close report"
+              aria-label={t('Close report')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
             >
               <X className="w-5 h-5" />
             </button>
+          </div>
+        </div>
+
+        {/* What goes on paper — screen only, never printed */}
+        <div className="print:hidden rounded-2xl bg-[#131822] border border-white/10 px-4 py-3">
+          <p className="text-xs font-medium text-slate-400 mb-2">
+            {t('Include in print')}
+          </p>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <PrintCheck
+              label={t('Summary')}
+              checked={printOptions.summary}
+              onChange={(v) => onChangePrintOptions({ ...printOptions, summary: v })}
+            />
+            <PrintCheck
+              label={t('Income')}
+              checked={printOptions.income}
+              onChange={(v) => onChangePrintOptions({ ...printOptions, income: v })}
+            />
+            <PrintCheck
+              label={t('Side jobs')}
+              checked={printOptions.sideIncome}
+              onChange={(v) =>
+                onChangePrintOptions({ ...printOptions, sideIncome: v })
+              }
+            />
+            <PrintCheck
+              label={t('Daily breakdown')}
+              checked={printOptions.dailyBreakdown}
+              onChange={(v) =>
+                onChangePrintOptions({ ...printOptions, dailyBreakdown: v })
+              }
+            />
           </div>
         </div>
 
@@ -208,8 +286,10 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
           <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-slate-200">
             <div>
               <p className="text-xs font-medium text-slate-500">
-                WorkLedger Timesheet Report ·{' '}
-                {calendarSystem === 'jalali' ? 'Solar Hijri (Jalali)' : 'Gregorian'}
+                {t('WorkLedger Timesheet Report')} ·{' '}
+                {calendarSystem === 'jalali'
+                  ? t('Solar Hijri (Jalali)')
+                  : t('Gregorian')}
               </p>
               <h2
                 id="report-modal-title"
@@ -219,36 +299,43 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
               </h2>
             </div>
             <p className="text-xs text-slate-500 font-mono tabular-nums">
-              Generated {formatDateReadableForCalendar(now, calendarSystem)}
+              {t('Generated {date}', {
+                date: formatDateReadableForCalendar(now, calendarSystem),
+              })}
             </p>
           </header>
 
           {/* Summary Strip */}
+          {printOptions.summary && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-5 border-b border-slate-200">
             <div>
-              <p className="text-xs text-slate-500">Total Hours</p>
+              <p className="text-xs text-slate-500">{t('Total Hours')}</p>
               <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
                 {formatDurationHM(monthSummary.totalMs)}
               </p>
               <p className="font-mono text-xs text-slate-500 tabular-nums">
-                {formatDecimalHours(monthSummary.totalMs)} hrs
+                {t('{hours} hrs', {
+                  hours: formatDecimalHours(monthSummary.totalMs),
+                })}
               </p>
             </div>
             <div>
-              <p className="text-xs text-slate-500">Days Worked</p>
+              <p className="text-xs text-slate-500">{t('Days Worked')}</p>
               <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
                 {monthSummary.daysWorked}
               </p>
             </div>
             <div>
-              <p className="text-xs text-slate-500">Completed Shifts</p>
+              <p className="text-xs text-slate-500">{t('Completed Shifts')}</p>
               <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
                 {monthSummary.totalSessions}
               </p>
             </div>
             <div>
               <p className="text-xs text-slate-500">
-                {targetProgress ? `Target (${monthlyTargetHours}h)` : 'Avg / Working Day'}
+                {targetProgress
+                  ? t('Target ({hours}h)', { hours: monthlyTargetHours })
+                  : t('Avg / Working Day')}
               </p>
               <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
                 {targetProgress
@@ -259,39 +346,100 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
               </p>
               {targetProgress && (
                 <p className="text-xs text-slate-500">
-                  {targetProgress.isMet ? 'Ahead of target' : 'Remaining'}
+                  {targetProgress.isMet
+                    ? t('Ahead of target')
+                    : t('Remaining')}
                 </p>
               )}
             </div>
           </div>
+          )}
+
+          {/* Side jobs strip — separate from company pay */}
+          {showIncome && printOptions.sideIncome && monthSideEntries.length > 0 && (
+            <div className="py-5 border-b border-slate-200">
+              <p className="text-xs text-slate-500 mb-2">
+                {t('Side jobs (outside the main job)')}
+              </p>
+              <ul className="space-y-1">
+                {monthSideEntries.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex items-baseline justify-between gap-3 text-sm"
+                  >
+                    <span className="text-slate-700">
+                      <span className="font-mono text-slate-500">
+                        {entry.dateKey}
+                      </span>
+                      {entry.note ? ` · ${entry.note}` : ''}
+                    </span>
+                    <span className="font-mono font-medium text-slate-950 tabular-nums">
+                      {formatCurrency(entry.amount, currency)}
+                      {usdToToman > 0 && (
+                        <span className="text-slate-500 font-normal">
+                          {' '}
+                          ≈ {formatCurrency(entry.amount / usdToToman, '$')}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-2 pt-2 border-t border-slate-200 flex items-baseline justify-between gap-3 text-sm">
+                <span className="text-slate-500">{t('Side jobs total')}</span>
+                <span className="font-mono font-bold text-slate-950 tabular-nums">
+                  {formatCurrency(sideTotal, currency)}
+                  {usdSideTotal !== null && (
+                    <span className="text-slate-500 font-normal">
+                      {' '}
+                      ≈ {formatCurrency(usdSideTotal, '$')}
+                    </span>
+                  )}
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Income Strip (only when income is tracked) */}
-          {showIncome && (incomeAmount > 0 || realRate !== null) && (
+          {showIncome && printOptions.income && (incomeAmount > 0 || realRate !== null) && (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 py-5 border-b border-slate-200">
               <div>
-                <p className="text-xs text-slate-500">Income for this month</p>
+                <p className="text-xs text-slate-500">
+                  {t('Income for this month')}
+                </p>
                 <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
                   {incomeAmount > 0 ? formatCurrency(incomeAmount, currency) : '—'}
                 </p>
                 <p className="font-mono text-xs text-slate-500 tabular-nums">
-                  {formatDecimalHours(monthSummary.totalMs)} hrs worked
+                  {t('{hours} hrs worked', {
+                    hours: formatDecimalHours(monthSummary.totalMs),
+                  })}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">Your real hourly rate</p>
+                <p className="text-xs text-slate-500">
+                  {t('Your real hourly rate')}
+                </p>
                 <p className="mt-1 font-mono text-lg font-bold text-slate-950 tabular-nums">
                   {realRate !== null
-                    ? `${formatCurrency(realRate, currency)}/hr`
+                    ? t('{rate}/hr', {
+                        rate: formatCurrency(realRate, currency),
+                      })
                     : '—'}
                 </p>
                 <p className="text-xs text-slate-500">
                   {realRate !== null
-                    ? 'Income ÷ hours worked'
-                    : 'Enter income on the Statistics page'}
+                    ? t('Income ÷ hours worked')
+                    : t('Enter income on the Statistics page')}
                 </p>
+                {usdIncome !== null && (
+                  <p className="font-mono text-xs text-slate-500 tabular-nums">
+                    ≈ {formatCurrency(usdIncome, '$')}
+                  </p>
+                )}
               </div>
               <div>
-                <p className="text-xs text-slate-500">Overtime</p>
+                <p className="text-xs text-slate-500">{t('Overtime')}</p>
                 <p
                   className={`mt-1 font-mono text-lg font-bold tabular-nums ${
                     targetProgress && targetProgress.overtimeMs > 0
@@ -306,29 +454,34 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
                 <p className="text-xs text-slate-500">
                   {targetProgress && targetProgress.overtimeMs > 0
                     ? overtimeValue !== null
-                      ? `worth ${formatCurrency(overtimeValue, currency)}`
-                      : `Target: ${monthlyTargetHours}h`
+                      ? t('worth {amount}', {
+                          amount: formatCurrency(overtimeValue, currency),
+                        })
+                      : t('Target: {hours}h', { hours: monthlyTargetHours })
                     : targetProgress
-                    ? `Target: ${monthlyTargetHours}h`
-                    : 'No target set'}
+                    ? t('Target: {hours}h', { hours: monthlyTargetHours })
+                    : t('No target set')}
                 </p>
               </div>
             </div>
           )}
 
           {/* Daily Breakdown Table */}
-          {workedDayRows.length === 0 ? (
+          {printOptions.dailyBreakdown &&
+          (workedDayRows.length === 0 ? (
             <p className="py-10 text-center text-sm text-slate-500">
-              No completed shifts recorded for {monthTitle}.
+              {t('No completed shifts recorded for {month}.', { month: monthTitle })}
             </p>
           ) : (
             <div className="mt-5 overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-slate-300 text-xs text-slate-500">
-                    <th className="py-2 pr-3 font-medium">Date</th>
-                    <th className="py-2 pr-3 font-medium">Shifts (24h Entrance → Exit)</th>
-                    <th className="py-2 text-right font-medium">Day Total</th>
+                    <th className="py-2 pr-3 font-medium">{t('Date')}</th>
+                    <th className="py-2 pr-3 font-medium">
+                      {t('Shifts (24h Entrance → Exit)')}
+                    </th>
+                    <th className="py-2 text-right font-medium">{t('Day Total')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -357,7 +510,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
                       <td className="py-2.5 text-right font-mono font-semibold text-slate-950 tabular-nums whitespace-nowrap">
                         {row.dayTotal}
                         <span className="block text-[11px] font-normal text-slate-500">
-                          {row.dayHours} h
+                          {t('{hours} h', { hours: row.dayHours })}
                         </span>
                       </td>
                     </tr>
@@ -365,7 +518,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
                 </tbody>
               </table>
             </div>
-          )}
+          ))}
         </article>
       </div>
     </div>
