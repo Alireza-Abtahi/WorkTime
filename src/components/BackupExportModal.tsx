@@ -1,16 +1,16 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
-  Calendar,
   CheckCircle2,
   Download,
   FileSpreadsheet,
   Printer,
   Smartphone,
-  Target,
   Upload,
   X,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import type { CalendarSystem, WorkSession } from '../types/work';
 import {
   createBackupPayload,
@@ -19,26 +19,25 @@ import {
   toLocalDateKey,
 } from '../lib/timeTracker';
 import { PWAInstallButton } from './PWAInstallButton';
+import { useT } from '../lib/i18n';
 
 interface BackupExportModalProps {
   isOpen: boolean;
   sessions: WorkSession[];
   calendarSystem: CalendarSystem;
-  monthlyTargetHours: number;
-  onChangeCalendarSystem: (system: CalendarSystem) => void;
-  onChangeMonthlyTargetHours: (hours: number) => void;
   onOpenMonthlyReport: () => void;
   onClose: () => void;
   onRestoreSessions: (mergedSessions: WorkSession[]) => void;
 }
 
+/**
+ * Backup, restore and export only — preferences (calendar, goals, earnings,
+ * feature switches) live on the Settings tab.
+ */
 export const BackupExportModal: React.FC<BackupExportModalProps> = ({
   isOpen,
   sessions,
   calendarSystem,
-  monthlyTargetHours,
-  onChangeCalendarSystem,
-  onChangeMonthlyTargetHours,
   onOpenMonthlyReport,
   onClose,
   onRestoreSessions,
@@ -49,11 +48,30 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
     message: string;
   } | null>(null);
 
+  const t = useT();
+
   if (!isOpen) return null;
 
   const dateStamp = toLocalDateKey(new Date());
 
-  const triggerDownload = (content: string, filename: string, mimeType: string) => {
+  const triggerDownload = async (
+    content: string,
+    filename: string,
+    mimeType: string
+  ): Promise<'native' | 'browser'> => {
+    // Inside the Android APK the WebView has no download manager, so the old
+    // <a download> click silently did nothing. Write the file straight to the
+    // device's public Documents folder instead (accessible on Android 10+).
+    if (Capacitor.isNativePlatform()) {
+      await Filesystem.writeFile({
+        path: filename,
+        data: content,
+        directory: Directory.Documents,
+        encoding: Encoding.UTF8,
+      });
+      return 'native';
+    }
+
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -63,30 +81,61 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+    return 'browser';
   };
 
-  const handleExportCSV = () => {
+  const handleExportCSV = async () => {
     const csv = exportSessionsToCSV(sessions, calendarSystem);
-    triggerDownload(csv, `workledger-history-${dateStamp}.csv`, 'text/csv;charset=utf-8;');
-    setFeedback({
-      type: 'success',
-      message: `Exported ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} to CSV (${
-        calendarSystem === 'jalali' ? 'with Jalali + Gregorian dates' : 'Excel-ready'
-      }).`,
-    });
+    const filename = `workledger-history-${dateStamp}.csv`;
+    try {
+      const mode = await triggerDownload(csv, filename, 'text/csv;charset=utf-8;');
+      setFeedback({
+        type: 'success',
+        message:
+          mode === 'native'
+            ? t('Saved {filename} to your Documents folder.', { filename })
+            : t('Exported {count} {unit} to CSV ({note}).', {
+                count: sessions.length,
+                unit: t(sessions.length === 1 ? 'session' : 'sessions'),
+                note:
+                  calendarSystem === 'jalali'
+                    ? t('with Jalali + Gregorian dates')
+                    : t('Excel-ready'),
+              }),
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: t('Could not save the file: {message}', {
+          message: err instanceof Error ? err.message : t('unknown error'),
+        }),
+      });
+    }
   };
 
-  const handleBackupJSON = () => {
+  const handleBackupJSON = async () => {
     const payload = createBackupPayload(sessions);
-    triggerDownload(
-      JSON.stringify(payload, null, 2),
-      `workledger-backup-${dateStamp}.json`,
-      'application/json'
-    );
-    setFeedback({
-      type: 'success',
-      message: `Downloaded JSON backup with ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}.`,
-    });
+    const filename = `workledger-backup-${dateStamp}.json`;
+    try {
+      const mode = await triggerDownload(JSON.stringify(payload, null, 2), filename, 'application/json');
+      setFeedback({
+        type: 'success',
+        message:
+          mode === 'native'
+            ? t('Saved {filename} to your Documents folder.', { filename })
+            : t('Downloaded JSON backup with {count} {unit}.', {
+                count: sessions.length,
+                unit: t(sessions.length === 1 ? 'session' : 'sessions'),
+              }),
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: t('Could not save the file: {message}', {
+          message: err instanceof Error ? err.message : t('unknown error'),
+        }),
+      });
+    }
   };
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -100,25 +149,29 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
       const result = restoreFromBackup(sessions, parsed);
       onRestoreSessions(result.mergedSessions);
 
-      const parts = [`Added ${result.addedCount} new`];
+      const parts = [t('Added {count} new', { count: result.addedCount })];
       if (result.skippedDuplicates > 0) {
-        parts.push(`skipped ${result.skippedDuplicates} duplicates`);
+        parts.push(
+          t('skipped {count} duplicates', { count: result.skippedDuplicates })
+        );
       }
       if (result.invalidCount > 0) {
-        parts.push(`ignored ${result.invalidCount} invalid`);
+        parts.push(t('ignored {count} invalid', { count: result.invalidCount }));
       }
 
       setFeedback({
         type: 'success',
-        message: `Restore complete: ${parts.join(', ')}.`,
+        message: t('Restore complete: {parts}.', { parts: parts.join(t(', ')) }),
       });
     } catch (err) {
       setFeedback({
         type: 'error',
         message:
           err instanceof Error
-            ? err.message
-            : 'Could not read backup file. Please select a valid WorkLedger JSON backup.',
+            ? t(err.message)
+            : t(
+                'Could not read backup file. Please select a valid WorkLedger JSON backup.'
+              ),
       });
     }
   };
@@ -136,101 +189,20 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
         <div className="flex items-center justify-between gap-4 mb-5">
           <div>
             <h2 id="backup-modal-title" className="text-lg font-semibold text-white">
-              Settings, Backup &amp; Export
+              {t('Backup & Export')}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              All records are stored locally on your device.
+              {t('All records are stored locally on your device.')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close backup modal"
+            aria-label={t('Close backup modal')}
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition"
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
-
-        {/* Calendar System Preference */}
-        <div className="mb-4 rounded-xl border border-white/10 bg-[#0B0E14] p-4">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2.5">
-              <Calendar className="w-4 h-4 text-emerald-400 shrink-0" />
-              <div>
-                <p className="text-sm font-semibold text-white">Calendar System</p>
-                <p className="text-xs text-slate-400">
-                  Organizes dates, months, stats, and exports
-                </p>
-              </div>
-            </div>
-
-            <div
-              role="group"
-              aria-label="Choose calendar system"
-              className="flex items-center gap-1 p-1 rounded-xl bg-[#131822] border border-white/10"
-            >
-              <button
-                type="button"
-                onClick={() => onChangeCalendarSystem('gregorian')}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap ${
-                  calendarSystem === 'gregorian'
-                    ? 'bg-emerald-500 text-slate-950 font-semibold'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Gregorian
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeCalendarSystem('jalali')}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap ${
-                  calendarSystem === 'jalali'
-                    ? 'bg-emerald-500 text-slate-950 font-semibold'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Jalali (Solar Hijri)
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Monthly Target Hours Setting */}
-        <div className="mb-4 rounded-xl border border-white/10 bg-[#0B0E14] p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Target className="w-4 h-4 text-emerald-400 shrink-0" />
-              <div className="min-w-0">
-                <label
-                  htmlFor="monthly-target-hours"
-                  className="text-sm font-semibold text-white block"
-                >
-                  Monthly Target Hours
-                </label>
-                <p className="text-xs text-slate-400">
-                  Set 0 to hide target progress
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <input
-                id="monthly-target-hours"
-                type="number"
-                min={0}
-                max={744}
-                step={1}
-                value={monthlyTargetHours}
-                onChange={(e) => {
-                  const val = Math.max(0, Math.min(744, Number(e.target.value) || 0));
-                  onChangeMonthlyTargetHours(val);
-                }}
-                className="w-20 min-h-[40px] rounded-xl border border-white/10 bg-[#131822] px-3 py-1.5 text-sm font-mono text-white text-right tabular-nums focus:border-emerald-500 focus:outline-none"
-              />
-              <span className="text-xs text-slate-400">hrs</span>
-            </div>
-          </div>
         </div>
 
         {feedback && (
@@ -263,9 +235,11 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
             <div className="flex items-center gap-3 min-w-0">
               <Printer className="w-5 h-5 text-emerald-400 shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">Monthly Report (Print / PDF)</p>
+                <p className="text-sm font-semibold text-white">
+                  {t('Monthly Report (Print / PDF)')}
+                </p>
                 <p className="text-xs text-slate-400 truncate">
-                  Clean 1-page printable timesheet for your selected calendar
+                  {t('Clean 1-page printable timesheet for your selected calendar')}
                 </p>
               </div>
             </div>
@@ -280,9 +254,13 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
             <div className="flex items-center gap-3 min-w-0">
               <FileSpreadsheet className="w-5 h-5 text-emerald-400 shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">Export CSV (Excel)</p>
+                <p className="text-sm font-semibold text-white">
+                  {t('Export CSV (Excel)')}
+                </p>
                 <p className="text-xs text-slate-400 truncate">
-                  Download spreadsheet of all {sessions.length} work sessions
+                  {t('Download spreadsheet of all {count} work sessions', {
+                    count: sessions.length,
+                  })}
                 </p>
               </div>
             </div>
@@ -297,9 +275,11 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
             <div className="flex items-center gap-3 min-w-0">
               <Download className="w-5 h-5 text-sky-400 shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">Download JSON Backup</p>
+                <p className="text-sm font-semibold text-white">
+                  {t('Download JSON Backup')}
+                </p>
                 <p className="text-xs text-slate-400 truncate">
-                  Save full local database for safekeeping or phone transfer
+                  {t('Save full local database for safekeeping or phone transfer')}
                 </p>
               </div>
             </div>
@@ -314,9 +294,11 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
             <div className="flex items-center gap-3 min-w-0">
               <Upload className="w-5 h-5 text-amber-400 shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">Restore from JSON Backup</p>
+                <p className="text-sm font-semibold text-white">
+                  {t('Restore from JSON Backup')}
+                </p>
                 <p className="text-xs text-slate-400 truncate">
-                  Merges sessions safely and prevents duplicate records
+                  {t('Merges sessions safely and prevents duplicate records')}
                 </p>
               </div>
             </div>
@@ -337,9 +319,13 @@ export const BackupExportModal: React.FC<BackupExportModalProps> = ({
           <div className="flex items-start gap-3">
             <Smartphone className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-white">Install on Android</p>
+              <p className="text-sm font-semibold text-white">
+                {t('Install on Android')}
+              </p>
               <p className="mt-1 text-xs text-slate-400 leading-relaxed">
-                Open this app in Chrome on Android and tap Install App (or browser menu → Add to Home screen) to run completely offline. You can also build a native APK using the included GitHub Actions workflow.
+                {t(
+                  'Open this app in Chrome on Android and tap Install App (or browser menu → Add to Home screen) to run completely offline. You can also build a native APK using the included GitHub Actions workflow.'
+                )}
               </p>
               <div className="mt-3">
                 <PWAInstallButton />

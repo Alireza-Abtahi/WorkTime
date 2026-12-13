@@ -29,6 +29,9 @@ jobs:
           java-version: '17'
 
       - name: Install dependencies and build web bundle
+        env:
+          VITE_BUILD_NUMBER: ${{ github.run_number }}
+          VITE_APP_VERSION: ${{ startsWith(github.ref, 'refs/heads/dev') && '2.0.0-dev' || '2.0.0' }}
         run: |
           npm install
           npm run build
@@ -49,6 +52,12 @@ jobs:
           EOF
           npx cap add android
           npx cap sync android
+
+      - name: Install native widget sources
+        run: |
+          mkdir -p android/app/src/main/java/app/workledger/tracker
+          cp -r native/android/src/java/* android/app/src/main/java/
+          cp -r native/android/src/res/* android/app/src/main/res/
 
       - name: Configure Android version, icon, and home screen shortcuts
         run: |
@@ -115,6 +124,12 @@ jobs:
           with open(manifest_path, 'r', encoding='utf-8') as f:
               manifest = f.read()
 
+          # Live notification (Android 13+ needs the runtime permission)
+          permission = '            <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
+          if 'android.permission.POST_NOTIFICATIONS' not in manifest:
+              idx = manifest.find('<application')
+              manifest = manifest[:idx] + permission + manifest[idx:]
+
           injection = '''            <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
@@ -125,6 +140,32 @@ jobs:
                 <data android:scheme="workledger" />
             </intent-filter>'''
           manifest = manifest.replace('</activity>', injection + '\n        </activity>', 1)
+
+          receivers = '''        <receiver
+            android:name=".StatsWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_stats_info" />
+          </receiver>
+          <receiver
+            android:name=".ControlsWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_controls_info" />
+          </receiver>
+          <receiver
+            android:name=".ClockActionReceiver"
+            android:exported="false" />
+          </application>'''
+          manifest = manifest.replace('</application>', receivers, 1)
           with open(manifest_path, 'w', encoding='utf-8') as f:
               f.write(manifest)
           PY
@@ -134,11 +175,18 @@ jobs:
 
           import android.content.Intent;
           import android.net.Uri;
+          import android.os.Bundle;
           import android.os.Handler;
           import android.os.Looper;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(WidgetBridgePlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+
               @Override
               public void onResume() {
                   super.onResume();
@@ -226,3 +274,20 @@ jobs:
         with:
           files: android/build/outputs/apk-final/WorkLedger.apk
           generate_release_notes: true
+
+      # One stable release the in-app update checker reads. Every dev build
+      # overwrites WorkLedger.apk here and stamps its build number in the body.
+      - name: Publish latest test build (dev)
+        if: github.ref == 'refs/heads/dev'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: test-backup-fix
+          name: WorkLedger test build
+          body: |
+            build=${{ github.run_number }}
+            version=2.0.0-dev
+
+            Automated build from the dev branch. Settings → Updates downloads this APK.
+          files: android/build/outputs/apk-final/WorkLedger.apk
+          overwrite_files: true
+          make_latest: false

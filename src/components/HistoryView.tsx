@@ -12,6 +12,7 @@ import {
 import { dateToJalali, formatJalaliYearMonthKey } from '../lib/jalali';
 import { JalaliDatePicker, JalaliMonthPicker } from './JalaliDatePicker';
 import { SessionRow } from './SessionRow';
+import { useT } from '../lib/i18n';
 
 interface HistoryViewProps {
   sessions: WorkSession[];
@@ -44,6 +45,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({
     [todayKey]: true,
   });
+
+  const t = useT();
 
   const allDaySummaries = useMemo(
     () => getAllSessionDaySummaries(sessions),
@@ -90,7 +93,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     <div className="space-y-5">
       {/* Filter Toolbar */}
       <section
-        aria-label="History Filters"
+        aria-label={t('History Filters')}
         className="rounded-2xl bg-[#131822] border border-white/[0.08] p-4 sm:p-5"
       >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -106,7 +109,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                {mode === 'all' ? 'All History' : mode === 'month' ? 'By Month' : 'By Date'}
+                {mode === 'all'
+                  ? t('All History')
+                  : mode === 'month'
+                    ? t('By Month')
+                    : t('By Date')}
               </button>
             ))}
           </div>
@@ -125,7 +132,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               ) : (
                 <input
                   type="month"
-                  aria-label="Filter by month"
+                  aria-label={t('Filter by month')}
                   value={filterMonth}
                   onChange={(e) => e.target.value && setFilterMonth(e.target.value)}
                   className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
@@ -137,12 +144,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 <JalaliDatePicker
                   value={filterDate}
                   onChange={setFilterDate}
-                  ariaLabelPrefix="History filter"
+                  ariaLabelPrefix={t('History filter')}
                 />
               ) : (
                 <input
                   type="date"
-                  aria-label="Filter by specific date"
+                  aria-label={t('Filter by specific date')}
                   value={filterDate}
                   onChange={(e) => e.target.value && setFilterDate(e.target.value)}
                   className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
@@ -156,7 +163,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/10 text-xs text-slate-300 hover:bg-white/5 transition"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset</span>
+                <span>{t('Reset')}</span>
               </button>
             )}
             <button
@@ -167,18 +174,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Session</span>
+              <span>{t('Add Session')}</span>
             </button>
           </div>
         </div>
 
         <div className="mt-3 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs text-slate-400">
           <span>
-            Showing {filteredSummaries.length}{' '}
-            {filteredSummaries.length === 1 ? 'day' : 'days'}
+            {t('Showing')} {filteredSummaries.length}{' '}
+            {filteredSummaries.length === 1 ? t('day') : t('days')}
           </span>
           <span className="font-mono text-slate-200 tabular-nums">
-            Total: {formatDurationHM(totalFilteredMs)} ({formatDecimalHours(totalFilteredMs)} hrs)
+            {t('Total:')} {formatDurationHM(totalFilteredMs)} (
+            {formatDecimalHours(totalFilteredMs)} {t('hrs')})
           </span>
         </div>
       </section>
@@ -187,10 +195,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       {filteredSummaries.length === 0 ? (
         <div className="rounded-2xl bg-[#131822] border border-white/[0.08] px-5 py-12 text-center">
           <p className="text-sm text-slate-300 font-medium">
-            No recorded work sessions match this filter.
+            {t('No recorded work sessions match this filter.')}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Start a session from Today or add a past session manually.
+            {t('Start a session from Today or add a past session manually.')}
           </p>
         </div>
       ) : (
@@ -223,8 +231,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         </p>
                         <p className="text-xs text-slate-400">
                           {day.sessionCount}{' '}
-                          {day.sessionCount === 1 ? 'session' : 'sessions'}
-                          {day.hasActive ? ' · Entrance waiting for exit' : ''}
+                          {day.sessionCount === 1 ? t('session') : t('sessions')}
+                          {day.hasActive ? ` · ${t('Entrance waiting for exit')}` : ''}
                         </p>
                       </div>
                     </div>
@@ -237,7 +245,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onAddSessionForDate(day.dateKey)}
-                    aria-label={`Add session on ${day.dateKey}`}
+                    aria-label={t('Add session on {date}', { date: day.dateKey })}
                     className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-emerald-400 hover:bg-white/5 transition shrink-0"
                   >
                     <Plus className="w-4 h-4" />

@@ -12,6 +12,8 @@
     color-scheme: dark;
     background-color: #0B0E14;
     color: #F1F5F9;
+    /* Allow panning but not pinch-zoom, so the page never scales up. */
+    touch-action: pan-x pan-y;
   }
 
   h1, h2, h3, .font-display {

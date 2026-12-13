@@ -7,6 +7,7 @@ import {
   getSessionDurationMs,
   toLocalDateKey,
 } from '../lib/timeTracker';
+import { useT } from '../lib/i18n';
 
 interface SessionRowProps {
   session: WorkSession;
@@ -19,6 +20,7 @@ export const SessionRow: React.FC<SessionRowProps> = ({
   onEdit,
   onDelete,
 }) => {
+  const t = useT();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const isOpenEntrance = session.endTime === null;
@@ -37,10 +39,10 @@ export const SessionRow: React.FC<SessionRowProps> = ({
           <span className="font-mono text-sm sm:text-base font-semibold text-white tabular-nums">
             {formatTime24(start)}
             <span className="text-slate-500 mx-1.5">→</span>
-            {end ? formatTime24(end) : 'No exit yet'}
+            {end ? formatTime24(end) : t('No exit yet')}
           </span>
           {crossesMidnight && (
-            <span className="text-xs font-mono text-slate-400">(+1d)</span>
+            <span className="text-xs font-mono text-slate-400">{t('(+1d)')}</span>
           )}
           {!isOpenEntrance && (
             <>
@@ -57,8 +59,8 @@ export const SessionRow: React.FC<SessionRowProps> = ({
         <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-400 truncate">
           <span>
             {isOpenEntrance
-              ? 'Entrance saved — waiting for exit'
-              : 'Completed shift'}
+              ? t('Entrance saved — waiting for exit')
+              : t('Completed shift')}
           </span>
           {session.note && (
             <>
@@ -75,7 +77,7 @@ export const SessionRow: React.FC<SessionRowProps> = ({
             <button
               type="button"
               onClick={() => onDelete(session.id)}
-              aria-label="Confirm delete session"
+              aria-label={t('Confirm delete session')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-rose-600 text-white hover:bg-rose-500 transition"
             >
               <Check className="w-4 h-4" />
@@ -83,7 +85,7 @@ export const SessionRow: React.FC<SessionRowProps> = ({
             <button
               type="button"
               onClick={() => setConfirmDelete(false)}
-              aria-label="Cancel delete"
+              aria-label={t('Cancel delete')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
             >
               <X className="w-4 h-4" />
@@ -94,7 +96,7 @@ export const SessionRow: React.FC<SessionRowProps> = ({
             <button
               type="button"
               onClick={() => onEdit(session)}
-              aria-label="Edit session"
+              aria-label={t('Edit session')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition"
             >
               <Pencil className="w-4 h-4" />
@@ -102,7 +104,7 @@ export const SessionRow: React.FC<SessionRowProps> = ({
             <button
               type="button"
               onClick={() => setConfirmDelete(true)}
-              aria-label="Delete session"
+              aria-label={t('Delete session')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition"
             >
               <Trash2 className="w-4 h-4" />

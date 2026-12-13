@@ -7,6 +7,7 @@ import type {
   WorkSession,
 } from '../types/work';
 import {
+  dateKeyToJalali,
   formatJalaliDateLong,
   formatJalaliDateNumeric,
   formatJalaliDateShort,
@@ -14,6 +15,7 @@ import {
   getJalaliMonthLength,
   jalaliToDateKey,
 } from './jalali';
+import { getAppLang, translate } from './i18n';
 
 export function generateSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -73,6 +75,11 @@ export function formatTime24WithSeconds(isoOrDate: string | Date): string {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
+/** BCP-47 locale for the active UI language. */
+function locale(): string {
+  return getAppLang() === 'fa' ? 'fa-IR' : 'en-US';
+}
+
 export function formatDateReadable(dateKeyOrDate: string | Date): string {
   const d =
     typeof dateKeyOrDate === 'string'
@@ -81,7 +88,7 @@ export function formatDateReadable(dateKeyOrDate: string | Date): string {
         : new Date(dateKeyOrDate)
       : dateKeyOrDate;
   if (!d || Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-US', {
+  return d.toLocaleDateString(locale(), {
     weekday: 'short',
     year: 'numeric',
     month: 'short',
@@ -90,7 +97,7 @@ export function formatDateReadable(dateKeyOrDate: string | Date): string {
 }
 
 export function formatDateLong(date: Date): string {
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(locale(), {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -100,7 +107,7 @@ export function formatDateLong(date: Date): string {
 
 export function formatMonthTitle(year: number, monthIndex: number): string {
   const d = new Date(year, monthIndex, 1);
-  return d.toLocaleDateString('en-US', {
+  return d.toLocaleDateString(locale(), {
     month: 'long',
     year: 'numeric',
   });
@@ -148,6 +155,9 @@ export function formatDurationHM(ms: number): string {
   const totalMinutes = Math.floor(safeMs / 60000);
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
+  if (getAppLang() === 'fa') {
+    return `${hours} ساعت ${pad2(minutes)} دقیقه`;
+  }
   return `${hours}h ${pad2(minutes)}m`;
 }
 
@@ -163,6 +173,46 @@ export function formatDurationHMS(ms: number): string {
 export function formatDecimalHours(ms: number): string {
   const safeMs = Math.max(0, ms);
   return (safeMs / 3600000).toFixed(2);
+}
+
+/**
+ * Formats an amount of money, e.g. "$1,234.50". Latin symbols go in front
+ * (`$1,234.50`) while word currencies like تومان go after the number
+ * (`1,234.50 تومان`), which is how each is normally written.
+ */
+export function formatCurrency(amount: number, currency: string): string {
+  if (!Number.isFinite(amount)) return '';
+  const safe = Math.max(0, amount);
+  const num = safe.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const suffixStyle = /[^\x20-\x7E]/.test(currency);
+  return suffixStyle ? `${num} ${currency}` : `${currency}${num}`;
+}
+
+/** Tomans → US dollars at `tomanPerUsd`. Returns null when the rate is unset. */
+export function tomanToUsd(
+  amount: number,
+  tomanPerUsd: number
+): number | null {
+  if (!Number.isFinite(tomanPerUsd) || tomanPerUsd <= 0) return null;
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return amount / tomanPerUsd;
+}
+
+/** True when a local date key falls inside the given year/month. */
+export function isDateKeyInMonth(
+  dateKey: string,
+  year: number,
+  monthIndex: number,
+  system: CalendarSystem
+): boolean {
+  if (system === 'jalali') {
+    const j = dateKeyToJalali(dateKey);
+    return !!j && j.jy === year && j.jm === monthIndex + 1;
+  }
+  return dateKey.startsWith(`${year}-${pad2(monthIndex + 1)}-`);
 }
 
 export function getSessionDurationMs(session: WorkSession): number {
@@ -453,6 +503,90 @@ export function getMonthSummary(
   };
 }
 
+export interface WeekSummary {
+  startKey: string; // date key of the first day of the week (Saturday)
+  endKey: string; // date key of the last day of the week (Friday)
+  totalMs: number;
+  daysWorked: number;
+  totalSessions: number;
+  averageMsPerWorkingDay: number;
+  dayMap: Record<
+    string,
+    { totalMs: number; sessionCount: number; hasActive: boolean }
+  >;
+}
+
+/**
+ * Returns the date key of the Saturday that starts the week containing dateKey.
+ * Weeks run Saturday → Friday (Iranian/Jalali convention).
+ */
+export function getWeekStartKey(dateKey: string): string {
+  const d = parseLocalDateAndTime(dateKey, '00:00');
+  if (!d) return dateKey;
+  const offset = (d.getDay() + 1) % 7; // Sat(6)→0, Sun(0)→1, … Fri(5)→6
+  d.setDate(d.getDate() - offset);
+  return toLocalDateKey(d);
+}
+
+export function getWeekSummary(
+  sessions: WorkSession[],
+  startKey: string
+): WeekSummary {
+  const start = parseLocalDateAndTime(startKey, '00:00');
+  if (!start) {
+    return {
+      startKey,
+      endKey: startKey,
+      totalMs: 0,
+      daysWorked: 0,
+      totalSessions: 0,
+      averageMsPerWorkingDay: 0,
+      dayMap: {},
+    };
+  }
+
+  const dayMap: WeekSummary['dayMap'] = {};
+  const uniqueSessionIds = new Set<string>();
+  let totalMs = 0;
+  let daysWorked = 0;
+  let endKey = startKey;
+
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(
+      start.getFullYear(),
+      start.getMonth(),
+      start.getDate() + i
+    );
+    const dateKey = toLocalDateKey(d);
+    endKey = dateKey;
+    const summary = getDaySummary(sessions, dateKey);
+    if (summary.sessionCount > 0) {
+      dayMap[dateKey] = {
+        totalMs: summary.totalMs,
+        sessionCount: summary.sessionCount,
+        hasActive: summary.hasActive,
+      };
+      totalMs += summary.totalMs;
+      if (summary.totalMs > 0 || summary.sessions.some((s) => s.endTime !== null)) {
+        daysWorked += 1;
+      }
+      for (const s of summary.sessions) {
+        uniqueSessionIds.add(s.id);
+      }
+    }
+  }
+
+  return {
+    startKey,
+    endKey,
+    totalMs,
+    daysWorked,
+    totalSessions: uniqueSessionIds.size,
+    averageMsPerWorkingDay: daysWorked > 0 ? totalMs / daysWorked : 0,
+    dayMap,
+  };
+}
+
 export interface MonthlyTargetProgress {
   targetMs: number;
   completedMs: number;
@@ -479,6 +613,12 @@ export function computeMonthlyTargetProgress(
     isMet: diff >= 0,
   };
 }
+
+/**
+ * Goal progress for any target (daily, weekly or monthly hours).
+ * Returns null when the target is 0 / unset, which hides the display.
+ */
+export const computeTargetProgress = computeMonthlyTargetProgress;
 
 export function getAllSessionDaySummaries(
   sessions: WorkSession[]
@@ -530,17 +670,17 @@ export function exportSessionsToCSV(
 
   const includeJalali = calendarSystem === 'jalali';
   const headers = [
-    'Session ID',
-    ...(includeJalali ? ['Start Date (Jalali)'] : []),
-    'Start Date',
-    'Entrance Time (24h)',
-    ...(includeJalali ? ['End Date (Jalali)'] : []),
-    'End Date',
-    'Exit Time (24h)',
-    'Duration (HH:MM)',
-    'Duration (Hours)',
-    'Status',
-    'Note',
+    translate('Session ID'),
+    ...(includeJalali ? [translate('Start Date (Jalali)')] : []),
+    translate('Start Date'),
+    translate('Entrance Time (24h)'),
+    ...(includeJalali ? [translate('End Date (Jalali)')] : []),
+    translate('End Date'),
+    translate('Exit Time (24h)'),
+    translate('Duration (HH:MM)'),
+    translate('Duration (Hours)'),
+    translate('Status'),
+    translate('Note'),
   ];
 
   const rows = sorted.map((s) => {
@@ -565,7 +705,7 @@ export function exportSessionsToCSV(
       endDate ? formatTime24(endDate) : '',
       hhmm,
       decimalHours,
-      s.endTime ? 'Completed' : 'Entrance Saved',
+      s.endTime ? translate('Completed') : translate('Entrance Saved'),
       s.note ?? '',
     ]
       .map(escapeCsvCell)
