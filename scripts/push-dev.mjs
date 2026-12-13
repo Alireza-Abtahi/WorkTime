@@ -10,7 +10,10 @@ const REPO = 'repos/Alireza-Abtahi/WorkTime';
 const BRANCH = 'dev';
 const MESSAGE = process.argv[2] ?? 'Wave 4: Farsi switch fix, widget layout + today total, in-app update checker';
 
-const SKIP = new Set(['node_modules', 'dist', '.git', 'android', 'release', 'package-lock.json']);
+// Only the generated top-level android/ project is skipped — native/android
+// holds the widgets and must be pushed.
+const SKIP_ANY = new Set(['node_modules', 'dist', '.git']);
+const SKIP_TOP = new Set(['android', 'release', 'package-lock.json']);
 
 function gh(args, input, attempt = 1) {
   const opts = ['api', ...args];
@@ -44,11 +47,12 @@ const tmpBodyDir = mkdtempSync(join(tmpdir(), 'ghbody-'));
 
 // --- find changed / new files ---
 const changed = [];
-function walk(dir) {
+function walk(dir, top = false) {
   for (const name of readdirSync(dir)) {
-    if (SKIP.has(name)) continue;
+    if (SKIP_ANY.has(name)) continue;
+    if (top && SKIP_TOP.has(name)) continue;
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) walk(p);
+    if (statSync(p).isDirectory()) walk(p, false);
     else {
       const rel = relative(process.cwd(), p).replace(/\\/g, '/');
       const buf = readFileSync(p);
@@ -58,7 +62,7 @@ function walk(dir) {
     }
   }
 }
-walk(process.cwd());
+walk(process.cwd(), true);
 
 if (changed.length === 0) {
   console.log('Nothing to push.');

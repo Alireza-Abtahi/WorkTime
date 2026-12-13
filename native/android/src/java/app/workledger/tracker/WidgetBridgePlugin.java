@@ -93,8 +93,30 @@ public class WidgetBridgePlugin extends Plugin {
         call.resolve();
     }
 
-    /** Asks for the Android 13+ notification permission and reports the result. */
+    /** Opens a link in the phone's browser (used to download an update). */
     @PluginMethod
+    public void openUrl(PluginCall call) {
+        Context context = getContext();
+        String url = call.getString("url");
+        if (context == null) {
+            call.reject("No context available");
+            return;
+        }
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
+            call.reject("Invalid URL");
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not open browser", e);
+        }
+    }
+
+    /** Asks for the Android 13+ notification permission and reports the result. */    @PluginMethod
     public void ensureNotificationPermission(PluginCall call) {
         Context context = getContext();
         if (context == null) {

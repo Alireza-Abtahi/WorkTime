@@ -42,6 +42,13 @@ public class ControlsWidgetProvider extends AppWidgetProvider {
             ClockState.statusText(context, now, "Ready to clock in")
         );
 
+        // Today's total, so the widget is useful without opening the app.
+        long[] totals = ClockState.totals(context, now);
+        views.setTextViewText(
+            R.id.widget_controls_today,
+            "Today " + StatsWidgetProvider.formatDuration(totals[0])
+        );
+
         // START doubles as RESUME while a break is running.
         views.setTextViewText(R.id.widget_btn_start, onBreak ? "RESUME" : "START");
         views.setTextColor(
