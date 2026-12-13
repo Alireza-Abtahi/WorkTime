@@ -24,7 +24,6 @@ import {
   loadCurrency,
   loadDailyTargetHours,
   loadFeatureToggles,
-  loadLang,
   loadMonthlyIncomes,
   loadMonthlyTargetHours,
   loadPausedFrom,
@@ -41,7 +40,6 @@ import {
   saveCurrency,
   saveDailyTargetHours,
   saveFeatureToggles,
-  saveLang,
   saveMonthlyIncomes,
   saveMonthlyTargetHours,
   savePausedFrom,
@@ -56,7 +54,7 @@ import {
   type PrintOptions,
   type SideIncomeEntry,
 } from './lib/storage';
-import { useT } from './lib/i18n';
+import { useI18n } from './lib/i18n';
 import { DashboardView } from './components/DashboardView';
 import { CalendarView } from './components/CalendarView';
 import { StatisticsView } from './components/StatisticsView';
@@ -84,7 +82,9 @@ declare global {
 }
 
 export default function App() {
-  const t = useT();
+  // The provider owns the language: switching it re-renders every screen,
+  // saves the choice, and flips the document to RTL for Farsi.
+  const { lang, setLang, t } = useI18n();
   const [sessions, setSessions] = useState<WorkSession[]>(() => loadSessionsSync());
   const sessionsRef = useRef<WorkSession[]>(sessions);
   sessionsRef.current = sessions;
@@ -106,7 +106,6 @@ export default function App() {
   const [printOptions, setPrintOptions] = useState<PrintOptions>(() =>
     loadPrintOptions()
   );
-  const [lang, setLang] = useState<AppLang>(() => loadLang());
   const [dailyTargetHours, setDailyTargetHours] = useState<number>(() =>
     loadDailyTargetHours()
   );
@@ -354,10 +353,13 @@ export default function App() {
     savePrintOptions(options);
   }, []);
 
-  const handleChangeLang = useCallback((next: AppLang) => {
-    setLang(next);
-    saveLang(next);
-  }, []);
+  const handleChangeLang = useCallback(
+    (next: AppLang) => {
+      // The provider persists the choice and re-renders the whole tree.
+      setLang(next);
+    },
+    [setLang]
+  );
 
   const handleChangeDailyTargetHours = useCallback((hours: number) => {
     setDailyTargetHours(hours);

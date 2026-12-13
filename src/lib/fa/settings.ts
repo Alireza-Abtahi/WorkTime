@@ -55,4 +55,20 @@ export const faSettings: Record<string, string> = {
     'پشتیبان JSON، خروجی CSV، بازیابی و گزارش ماهانه',
 
   'Toggle {title}': 'تغییر وضعیت {title}',
+
+  // Updates card (in-app update checker)
+  Updates: 'به‌روزرسانی‌ها',
+  'Install the newest build without losing your records': 'نصب آخرین نسخه بدون از دست رفتن اطلاعات',
+  'Version {version} · build {build}': 'نسخه {version} · ساخت {build}',
+  'Preview build (not from an installed APK)': 'نسخه پیش‌نمایش (از APK نصب‌شده نیست)',
+  'Update available': 'به‌روزرسانی موجود است',
+  'Newest build: {build} · {version}': 'آخرین ساخت: {build} · {version}',
+  'Download update': 'دانلود به‌روزرسانی',
+  'Open the downloaded file to install it over this version. Your records stay on the phone.': 'فایل دانلودشده را باز کنید تا روی همین نسخه نصب شود. اطلاعات شما روی گوشی می‌ماند.',
+  'You are on the latest build ({build}).': 'شما آخرین ساخت ({build}) را دارید.',
+  'You are on the latest version.': 'شما آخرین نسخه را دارید.',
+  "Couldn't check for updates. Check your internet connection and try again.": 'بررسی به‌روزرسانی انجام نشد. اتصال اینترنت را بررسی و دوباره تلاش کنید.',
+  'Checking…': 'در حال بررسی…',
+  'Check again': 'بررسی دوباره',
+  'Check for updates': 'بررسی به‌روزرسانی',
 };

@@ -30,7 +30,8 @@ const FA: Record<string, string> = {
 };
 
 // Read by the date/duration formatters in lib/, which sit outside React.
-let currentLang: AppLang = 'en';
+// Seeded from storage so the very first paint already uses the saved language.
+let currentLang: AppLang = loadLang();
 
 /** Current UI language for code that cannot use {@link useI18n}. */
 export function getAppLang(): AppLang {

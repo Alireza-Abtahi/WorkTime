@@ -1,20 +1,32 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   BarChart3,
   Bell,
   Calendar,
+  CheckCircle2,
   Database,
   DollarSign,
+  Download,
   Eye,
   History,
   Languages,
+  Loader2,
   Pause,
+  RefreshCw,
   Target,
 } from 'lucide-react';
 import type { CalendarSystem } from '../types/work';
 import type { AppLang, FeatureToggles } from '../lib/storage';
 import { useT } from '../lib/i18n';
+import {
+  checkForUpdate,
+  getCurrentBuild,
+  getCurrentVersion,
+  type UpdateInfo,
+} from '../lib/updateChecker';
+import { openExternalUrl } from '../lib/widgetSync';
 
 interface SettingsViewProps {
   calendarSystem: CalendarSystem;
@@ -92,6 +104,129 @@ const Card: React.FC<{
     <div className="mt-2">{children}</div>
   </section>
 );
+
+type UpdateState =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'current'; build: number }
+  | { kind: 'available'; latest: UpdateInfo }
+  | { kind: 'error' };
+
+/**
+ * "Check for updates" card.
+ *
+ * The APK has no store behind it, so this asks the public GitHub release for
+ * the newest test build and offers a download button when a newer one exists.
+ */
+const UpdateCard: React.FC = () => {
+  const t = useT();
+  const [state, setState] = useState<UpdateState>({ kind: 'idle' });
+  const currentBuild = getCurrentBuild();
+
+  const runCheck = useCallback(async () => {
+    setState({ kind: 'checking' });
+    try {
+      const result = await checkForUpdate();
+      if (result.status === 'available') {
+        setState({ kind: 'available', latest: result.latest });
+      } else if (result.status === 'current') {
+        setState({ kind: 'current', build: result.latest.build });
+      } else {
+        setState({ kind: 'error' });
+      }
+    } catch {
+      setState({ kind: 'error' });
+    }
+  }, []);
+
+  const buildLabel =
+    currentBuild > 0
+      ? t('Version {version} · build {build}', {
+          version: getCurrentVersion(),
+          build: String(currentBuild),
+        })
+      : t('Preview build (not from an installed APK)');
+
+  return (
+    <Card
+      icon={<RefreshCw className="w-4 h-4 text-emerald-400" />}
+      title={t('Updates')}
+      subtitle={t('Install the newest build without losing your records')}
+    >
+      <div className="space-y-3">
+        <p className="text-xs text-slate-400 font-mono tabular-nums break-words">
+          {buildLabel}
+        </p>
+
+        {state.kind === 'available' && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-2">
+            <p className="text-sm font-semibold text-amber-200 flex items-center gap-2">
+              <Download className="w-4 h-4 shrink-0" />
+              {t('Update available')}
+            </p>
+            <p className="text-xs text-amber-100/80">
+              {t('Newest build: {build} · {version}', {
+                build: String(state.latest.build),
+                version: state.latest.version,
+              })}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                void openExternalUrl(state.latest.downloadUrl);
+              }}
+              className="w-full min-h-[48px] rounded-xl bg-amber-400 text-slate-950 text-sm font-semibold hover:bg-amber-300 transition flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              {t('Download update')}
+            </button>
+            <p className="text-[11px] text-amber-100/70 leading-relaxed">
+              {t('Open the downloaded file to install it over this version. Your records stay on the phone.')}
+            </p>
+          </div>
+        )}
+
+        {state.kind === 'current' && (
+          <p className="text-sm text-emerald-400 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {state.build > 0
+              ? t('You are on the latest build ({build}).', {
+                  build: String(state.build),
+                })
+              : t('You are on the latest version.')}
+          </p>
+        )}
+
+        {state.kind === 'error' && (
+          <p className="text-sm text-rose-400 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+            {t("Couldn't check for updates. Check your internet connection and try again.")}
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            void runCheck();
+          }}
+          disabled={state.kind === 'checking'}
+          className="w-full min-h-[48px] rounded-xl border border-white/10 bg-[#0B0E14] text-sm font-medium text-white hover:bg-white/[0.04] transition disabled:opacity-60 disabled:cursor-wait flex items-center justify-center gap-2"
+        >
+          {state.kind === 'checking' ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <RefreshCw className="w-4 h-4" />
+          )}
+          {state.kind === 'checking'
+            ? t('Checking…')
+            : state.kind === 'available'
+              ? t('Check again')
+              : t('Check for updates')}
+        </button>
+      </div>
+    </Card>
+  );
+};
 
 /**
  * The app's settings page: calendar system, work goals, earnings and the
@@ -381,6 +516,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           />
         </div>
       </Card>
+
+      {/* In-app update check — the APK has no store behind it */}
+      <UpdateCard />
 
       {/* Backup & Export lives on its own screen */}
       <Card

@@ -65,12 +65,31 @@ interface WidgetBridgePlugin {
   pullCommands(): Promise<ClockSnapshot>;
   ensureNotificationPermission(): Promise<{ granted: boolean }>;
   setNotificationEnabled(options: { enabled: boolean }): Promise<void>;
+  openUrl(options: { url: string }): Promise<void>;
 }
 
 export const WidgetBridge = registerPlugin<WidgetBridgePlugin>('WidgetBridge');
 
 export function isNative(): boolean {
   return Capacitor.isNativePlatform();
+}
+
+/**
+ * Opens a link in the phone's browser. Inside the APK the WebView cannot
+ * download files itself, so the native bridge hands the URL to Chrome — that
+ * is how the update checker delivers the new APK. Falls back to a regular
+ * window in the browser preview.
+ */
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isNative()) {
+    try {
+      await WidgetBridge.openUrl({ url });
+      return;
+    } catch {
+      // Older APK without the bridge method - fall through to window.open.
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 export interface PayloadContext {
