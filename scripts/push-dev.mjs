@@ -12,7 +12,7 @@ const MESSAGE = process.argv[2] ?? 'Wave 4: Farsi switch fix, widget layout + to
 
 // Only the generated top-level android/ project is skipped — native/android
 // holds the widgets and must be pushed.
-const SKIP_ANY = new Set(['node_modules', 'dist', '.git']);
+const SKIP_ANY = new Set(['node_modules', 'dist', 'dev-dist', '.git']);
 const SKIP_TOP = new Set(['android', 'release', 'package-lock.json']);
 
 function gh(args, input, attempt = 1) {
