@@ -13,7 +13,27 @@ How to read this file:
 
 ---
 
-## Wave 3 — (in progress) Money, language and printing
+## Wave 4 — Polish: language switch, widgets and updates
+
+### 4.1 Farsi switch now actually switches
+- Picking **فارسی** in Settings instantly translated the whole app... except the app shell kept the old language.
+- Fixed: the app now shares the same language state as every screen, so the switch flips everything at once (and survives a restart).
+
+### 4.2 Widgets no longer clipped
+- The START / END widget was given one row of home-screen space while it needed two, so the buttons were cut off at the bottom.
+- Fixed: the widget is now declared as 2 rows tall and can be resized vertically; the buttons always fit.
+
+### 4.3 Controls widget shows today's total
+- The START / END widget now shows **Today 3h 20m** above the buttons, so you can read the day's hours without opening the app.
+
+### 4.4 In-app "Check for updates"
+- New Settings → **Updates** card showing your current build.
+- **Check for updates** asks GitHub for the newest test build; if a newer one exists it offers **Download update**.
+- Tapping it opens the download in your browser — install it over the old app and your records stay on the phone.
+
+---
+
+## Wave 3 — Money, language and printing
 
 ### 3.5 Persian (Farsi) language, everywhere
 - Every screen, button, label, dialog and the printable report can be shown in Farsi.
