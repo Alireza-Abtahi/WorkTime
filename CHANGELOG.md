@@ -11,6 +11,20 @@ How to read this file:
 - GitHub's own step-by-step history lives in the
   [Commits tab](https://github.com/Alireza-Abtahi/WorkTime/commits/dev).
 
+## Release rule
+When you say **"the app is fine"**, two things happen in one go:
+
+1. `dev` is merged into `main`.
+2. A version tag (`vX.Y.Z`) is created on `main`, which makes CI build and
+   publish a **GitHub Release** with the signed APK attached.
+
+The test lane (`dev`) keeps moving without releases; only approved, tested
+builds ever get a release. Version numbers move like this:
+- `v2.1.0`, `v2.2.0`… when a wave adds features
+- `v2.0.1`, `v2.0.2`… when a wave only fixes things
+
+Releases so far: **v2.0.0** — waves 1–4.
+
 ---
 
 ## Wave 4 — Polish: language switch, widgets and updates
