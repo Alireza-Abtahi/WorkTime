@@ -39,7 +39,7 @@ export function getCurrentBuild(): number {
 /** The version string baked in at build time (falls back to package version). */
 export function getCurrentVersion(): string {
   const raw = import.meta.env.VITE_APP_VERSION;
-  return typeof raw === 'string' && raw.trim() ? raw.trim() : '2.0.0-dev';
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : '2.0.1-dev';
 }
 
 function readField(body: string, key: string): string | null {

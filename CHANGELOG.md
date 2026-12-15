@@ -23,11 +23,13 @@ builds ever get a release. Version numbers move like this:
 - `v2.1.0`, `v2.2.0`… when a wave adds features
 - `v2.0.1`, `v2.0.2`… when a wave only fixes things
 
-Releases so far: **v2.0.0** — waves 1–4.
+Releases so far: **v2.0.0** — waves 1–4 · **v2.0.1** — wave 5 fixes.
 
 ---
 
 ## Wave 5 — Bug fixes found in testing
+
+Tested on the phone as test build 72, released as **v2.0.1**.
 
 ### 5.1 Gregorian dates were showing as Jalali in Farsi
 - With the language set to Farsi, the **Gregorian** option still produced Jalali dates (e.g. ۲۴ آذر ۱۴۰۵ instead of ۱۵ دسامبر ۲۰۲۶) — the browser's `fa-IR` locale defaults to the Persian calendar.
