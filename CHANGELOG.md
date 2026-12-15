@@ -11,6 +11,37 @@ How to read this file:
 - GitHub's own step-by-step history lives in the
   [Commits tab](https://github.com/Alireza-Abtahi/WorkTime/commits/dev).
 
+## Release rule
+When you say **"the app is fine"**, two things happen in one go:
+
+1. `dev` is merged into `main`.
+2. A version tag (`vX.Y.Z`) is created on `main`, which makes CI build and
+   publish a **GitHub Release** with the signed APK attached.
+
+The test lane (`dev`) keeps moving without releases; only approved, tested
+builds ever get a release. Version numbers move like this:
+- `v2.1.0`, `v2.2.0`… when a wave adds features
+- `v2.0.1`, `v2.0.2`… when a wave only fixes things
+
+Releases so far: **v2.0.0** — waves 1–4 · **v2.0.1** — wave 5 fixes.
+
+---
+
+## Wave 5 — Bug fixes found in testing
+
+Tested on the phone as test build 72, released as **v2.0.1**.
+
+### 5.1 Gregorian dates were showing as Jalali in Farsi
+- With the language set to Farsi, the **Gregorian** option still produced Jalali dates (e.g. ۲۴ آذر ۱۴۰۵ instead of ۱۵ دسامبر ۲۰۲۶) — the browser's `fa-IR` locale defaults to the Persian calendar.
+- The Gregorian formatters now pin the Gregorian calendar, so the toggle does what it says. Jalali mode keeps its own formatters.
+
+### 5.2 Calendar header said "working days" in English
+- The Farsi month header fell back to English because the singular/plural keys were built inside a ternary and the translation check missed them.
+- Added both keys, and tightened `scripts/check-i18n.mjs` so keys inside `t(condition ? '…' : '…')` are checked from now on.
+
+### 5.3 Jalali dates now use Persian digits and the Persian comma
+- `سهشنبه, 24 آذر 1405` → `سهشنبه، ۲۴ آذر ۱۴۰۵` in the dashboard, calendar, history and statistics.
+
 ---
 
 ## Wave 4 — Polish: language switch, widgets and updates

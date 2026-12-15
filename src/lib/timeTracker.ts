@@ -77,7 +77,10 @@ export function formatTime24WithSeconds(isoOrDate: string | Date): string {
 
 /** BCP-47 locale for the active UI language. */
 function locale(): string {
-  return getAppLang() === 'fa' ? 'fa-IR' : 'en-US';
+  // fa-IR uses the Persian calendar by default, which would show Jalali dates
+  // even when the user picked Gregorian. Pin Gregorian here; Jalali dates use
+  // their own formatters in lib/jalali.ts.
+  return getAppLang() === 'fa' ? 'fa-IR-u-ca-gregory' : 'en-US';
 }
 
 export function formatDateReadable(dateKeyOrDate: string | Date): string {
