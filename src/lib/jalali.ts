@@ -259,11 +259,17 @@ export function getJalaliMonthName(monthIndex0: number): string {
   return names[monthIndex0] ?? names[0];
 }
 
+/** Converts Latin digits to Persian digits (۰۱۲۳…), used for Farsi dates. */
+export function toPersianDigits(input: string | number): string {
+  const digits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+  return String(input).replace(/[0-9]/g, (d) => digits[Number(d)]);
+}
+
 export function formatJalaliMonthTitle(jy: number, monthIndex0: number): string {
   const fa = getAppLang() === 'fa';
   const names = fa ? JALALI_MONTH_NAMES_FA : JALALI_MONTH_NAMES;
   const name = names[monthIndex0] ?? names[0];
-  return `${name} ${jy}`;
+  return fa ? `${name} ${toPersianDigits(jy)}` : `${name} ${jy}`;
 }
 
 export function formatJalaliDateLong(date: Date): string {
@@ -271,7 +277,10 @@ export function formatJalaliDateLong(date: Date): string {
   const { jy, jm, jd } = dateToJalali(date);
   const weekday = (fa ? WEEKDAY_LONG_FA : WEEKDAY_LONG)[date.getDay()];
   const monthName = (fa ? JALALI_MONTH_NAMES_FA : JALALI_MONTH_NAMES)[jm - 1];
-  return `${weekday}, ${jd} ${monthName} ${jy}`;
+  // Persian reads "weekday، day month year" and uses Persian digits.
+  return fa
+    ? `${weekday}، ${toPersianDigits(jd)} ${monthName} ${toPersianDigits(jy)}`
+    : `${weekday}, ${jd} ${monthName} ${jy}`;
 }
 
 export function formatJalaliDateShort(dateKey: string): string {
@@ -283,7 +292,9 @@ export function formatJalaliDateShort(dateKey: string): string {
   const { jy, jm, jd } = dateToJalali(gDate);
   const weekday = (fa ? WEEKDAY_SHORT_FA : WEEKDAY_SHORT)[gDate.getDay()];
   const monthShort = (fa ? JALALI_MONTH_SHORT_FA : JALALI_MONTH_SHORT)[jm - 1];
-  return `${weekday}, ${jd} ${monthShort} ${jy}`;
+  return fa
+    ? `${weekday}، ${toPersianDigits(jd)} ${monthShort} ${toPersianDigits(jy)}`
+    : `${weekday}, ${jd} ${monthShort} ${jy}`;
 }
 
 export function formatJalaliDateNumeric(dateKey: string): string {

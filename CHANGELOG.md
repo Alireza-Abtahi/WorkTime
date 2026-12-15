@@ -27,6 +27,21 @@ Releases so far: **v2.0.0** — waves 1–4.
 
 ---
 
+## Wave 5 — Bug fixes found in testing
+
+### 5.1 Gregorian dates were showing as Jalali in Farsi
+- With the language set to Farsi, the **Gregorian** option still produced Jalali dates (e.g. ۲۴ آذر ۱۴۰۵ instead of ۱۵ دسامبر ۲۰۲۶) — the browser's `fa-IR` locale defaults to the Persian calendar.
+- The Gregorian formatters now pin the Gregorian calendar, so the toggle does what it says. Jalali mode keeps its own formatters.
+
+### 5.2 Calendar header said "working days" in English
+- The Farsi month header fell back to English because the singular/plural keys were built inside a ternary and the translation check missed them.
+- Added both keys, and tightened `scripts/check-i18n.mjs` so keys inside `t(condition ? '…' : '…')` are checked from now on.
+
+### 5.3 Jalali dates now use Persian digits and the Persian comma
+- `سهشنبه, 24 آذر 1405` → `سهشنبه، ۲۴ آذر ۱۴۰۵` in the dashboard, calendar, history and statistics.
+
+---
+
 ## Wave 4 — Polish: language switch, widgets and updates
 
 ### 4.1 Farsi switch now actually switches

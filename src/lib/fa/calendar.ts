@@ -30,4 +30,8 @@ export const faCalendar: Record<string, string> = {
   Thu: 'پنجشنبه',
   Fri: 'جمعه',
   Sat: 'شنبه',
+
+  // Calendar header (singular/plural picked in the component)
+  '{count} working day': '{count} روز کاری',
+  '{count} working days': '{count} روز کاری',
 };

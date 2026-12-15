@@ -49,6 +49,50 @@ for (const file of files) {
     }
   }
 
+  // Keys inside t( ... ) that are not the first token, e.g.
+  //   t(cond ? '{count} working day' : '{count} working days', { count })
+  // The regex above misses those, so walk each t( call and collect its strings.
+  for (let start = src.indexOf('t('); start !== -1; start = src.indexOf('t(', start + 2)) {
+    const before = src[start - 1];
+    if (before && /[\w$.]/.test(before)) continue;
+    let i = start + 2;
+    let depth = 1;
+    let quote = null;
+    let literalStart = 0;
+    const literals = [];
+    for (; i < src.length && depth > 0 && i - start < 500; i++) {
+      const ch = src[i];
+      if (quote) {
+        if (ch === '\\') i++;
+        else if (ch === quote) {
+          // Skip value literals in comparisons like `=== 'jalali'`; they are
+          // data, not translation keys.
+          const lead = src
+            .slice(Math.max(0, literalStart - 10), literalStart - 1)
+            .replace(/\s+$/, '');
+          const isComparison = /(===|!==|==|!=)$/.test(lead);
+          literals.push(isComparison ? null : src.slice(literalStart, i));
+          quote = null;
+        }
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') {
+        quote = ch;
+        literalStart = i + 1;
+      } else if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+    }
+    for (const raw of literals) {
+      if (!raw || raw.length < 2) continue;
+      if (!/[A-Za-z]/.test(raw)) continue;
+      if (/\$\{/.test(raw)) continue;
+      if (!dictKeys.has(raw)) {
+        if (!missingTranslations.has(raw)) missingTranslations.set(raw, []);
+        missingTranslations.get(raw).push(rel);
+      }
+    }
+  }
+
   // plain JSX text: >Some words<
   lines.forEach((line, i) => {
     if (/\bt\(/.test(line)) return;
