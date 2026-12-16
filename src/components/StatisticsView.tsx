@@ -341,24 +341,39 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
         aria-label={t('Daily Statistics')}
         className="rounded-2xl bg-[#131822] border border-white/[0.08] p-5 sm:p-6"
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
-          <div>
-            <h2 className="text-lg font-bold text-white">{t('Daily Statistics')}</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {formatDateReadableForCalendar(selectedDateKey, calendarSystem)}
-            </p>
+        <div className="mb-5">
+          {/* Day arrows sit in the title row. Beside the date fields they need
+              ~90px of their own, which pushed the three fields down to 48px
+              wide on a phone (or wrapped one arrow above and one below). */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold text-white">{t('Daily Statistics')}</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {formatDateReadableForCalendar(selectedDateKey, calendarSystem)}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => shiftDay(-1)}
+                aria-label={t('Previous day')}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
+              >
+                <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+              </button>
+              <button
+                type="button"
+                onClick={() => shiftDay(1)}
+                aria-label={t('Next day')}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
+              >
+                <ChevronRight className="w-4 h-4 rtl:rotate-180" />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => shiftDay(-1)}
-              aria-label={t('Previous day')}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
+          <div className="mt-3 w-full sm:max-w-md">
             {calendarSystem === 'jalali' ? (
               <JalaliDatePicker
                 value={selectedDateKey}
@@ -371,18 +386,9 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                 aria-label={t('Select date for daily statistics')}
                 value={selectedDateKey}
                 onChange={(e) => e.target.value && setSelectedDateKey(e.target.value)}
-                className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-xs sm:text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
+                className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-3 py-2 text-xs sm:text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
               />
             )}
-
-            <button
-              type="button"
-              onClick={() => shiftDay(1)}
-              aria-label={t('Next day')}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
@@ -501,7 +507,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
               aria-label={t('Previous week')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
             </button>
             <button
               type="button"
@@ -516,7 +522,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
               aria-label={t('Next week')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4 rtl:rotate-180" />
             </button>
           </div>
         </div>
@@ -667,7 +673,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
               aria-label={t('Previous month')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
             </button>
             <button
               type="button"
@@ -675,7 +681,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
               aria-label={t('Next month')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4 rtl:rotate-180" />
             </button>
           </div>
         </div>

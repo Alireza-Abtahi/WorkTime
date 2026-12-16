@@ -31,12 +31,12 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-3 gap-1.5">
+    <div className="grid grid-cols-3 gap-1.5 min-w-0">
       <select
         aria-label={`${ariaLabelPrefix} ${t('Jalali Year')}`}
         value={j.jy}
         onChange={(e) => updateParts(Number(e.target.value), j.jm, j.jd)}
-        className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-2.5 py-2 text-xs sm:text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
+        className="w-full min-w-0 min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-2.5 py-2 text-xs sm:text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
       >
         {years.map((y) => (
           <option key={y} value={y}>
@@ -49,11 +49,11 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
         aria-label={`${ariaLabelPrefix} ${t('Jalali Month')}`}
         value={j.jm}
         onChange={(e) => updateParts(j.jy, Number(e.target.value), j.jd)}
-        className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-2 py-2 text-xs sm:text-sm text-white focus:border-emerald-500 focus:outline-none"
+        className="w-full min-w-0 min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-2 py-2 text-xs sm:text-sm text-white focus:border-emerald-500 focus:outline-none"
       >
         {JALALI_MONTH_NAMES.map((_, idx) => (
           <option key={idx} value={idx + 1}>
-            {pad2(idx + 1)} · {getJalaliMonthName(idx)}
+            {getJalaliMonthName(idx)}
           </option>
         ))}
       </select>
@@ -62,7 +62,7 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
         aria-label={`${ariaLabelPrefix} ${t('Jalali Day')}`}
         value={j.jd}
         onChange={(e) => updateParts(j.jy, j.jm, Number(e.target.value))}
-        className="min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-2.5 py-2 text-xs sm:text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
+        className="w-full min-w-0 min-h-[44px] rounded-xl border border-white/10 bg-[#0B0E14] px-2.5 py-2 text-xs sm:text-sm font-mono text-white tabular-nums focus:border-emerald-500 focus:outline-none"
       >
         {Array.from({ length: daysInMonth }, (_, idx) => idx + 1).map((day) => (
           <option key={day} value={day}>
@@ -111,7 +111,7 @@ export const JalaliMonthPicker: React.FC<JalaliMonthPickerProps> = ({
       >
         {JALALI_MONTH_NAMES.map((_, idx) => (
           <option key={idx} value={idx}>
-            {pad2(idx + 1)} · {getJalaliMonthName(idx)}
+            {getJalaliMonthName(idx)}
           </option>
         ))}
       </select>

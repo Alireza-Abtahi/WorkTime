@@ -239,7 +239,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 aria-label={t('Previous month')}
                 className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
               </button>
               <button
                 type="button"
@@ -247,7 +247,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 aria-label={t('Next month')}
                 className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
               >
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-4 h-4 rtl:rotate-180" />
               </button>
             </div>
           </div>

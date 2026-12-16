@@ -215,7 +215,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
               aria-label={t('Previous month')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
             </button>
             <span className="px-2 text-sm font-semibold text-white">{monthTitle}</span>
             <button
@@ -224,7 +224,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
               aria-label={t('Next month')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 transition"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4 rtl:rotate-180" />
             </button>
           </div>
 

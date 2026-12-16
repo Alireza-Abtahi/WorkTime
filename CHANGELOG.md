@@ -27,6 +27,19 @@ Releases so far: **v2.0.0** — waves 1–4 · **v2.0.1** — wave 5 fixes.
 
 ---
 
+## Wave 6 — Day arrows on the phone
+
+### 6.1 Statistics day arrows were out of place
+- On a phone the **previous / next day** buttons wrapped onto their own lines beside the date fields — one above, one below — because that row was allowed to wrap.
+- The arrows now sit in the card's title row (the same spot as the week and month arrows), and the three date fields take the full width, so `1405 · Azar · 25` is never squeezed.
+- Month names in the picker lost their `09 ·` prefix, which the narrow select used to clip to `Az`.
+
+### 6.2 Arrows now point the right way in Farsi
+- In RTL the prev/next buttons swap sides by themselves, but the chevron icons still pointed the left-to-right way.
+- They now mirror in Farsi on Statistics, Calendar, the monthly report and the Settings backup row.
+
+---
+
 ## Wave 5 — Bug fixes found in testing
 
 Tested on the phone as test build 72, released as **v2.0.1**.

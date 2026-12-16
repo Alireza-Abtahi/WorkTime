@@ -542,7 +542,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </p>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+          <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
         </button>
       </Card>
     </div>
